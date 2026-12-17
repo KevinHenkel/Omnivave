@@ -353,9 +353,10 @@ static void button(int b)
     }
 }
 
-/* MIDI in, channel 2: the chord held on a keyboard. The best fit of the nine types: a root among the
- * notes (the lowest preferred), as many of its tones held as possible and nothing left over but its
- * fifth (a held C E G Bb is C7, which the OM plays without the G). Under two notes: no chord. */
+/* MIDI in, channel 2: the chord held on a keyboard. The best fit of the types: a root among the
+ * notes (the lowest preferred), as many of its tones held as possible — a full fit beats a bigger
+ * chord with one left out — and nothing left over but its fifth (a held C E G Bb is C7, which the
+ * OM plays without the G). Under two notes: no chord. */
 static int kb_chord(int *root, int *type)
 {
     uint32_t pcs = 0, n;
@@ -373,14 +374,15 @@ static int kb_chord(int *root, int *type)
             continue;
         for (t = 0; t < CH_NTYPES; t++) {
             uint32_t tones = 0, k;
-            int score, hit = 0, extra = 0;
-            for (k = 0; k < 3u; k++)
+            int score, hit = 0, extra = 0, miss;
+            for (k = 0; k < OM_TYPE_NTONES[t]; k++)
                 tones |= 1u << ((r + OM_TYPE_TONES[t][k]) % 12);
             for (k = 0; k < 12u; k++) {
                 hit += (pcs & tones) >> k & 1u;
                 extra += (pcs & ~tones & ~(1u << ((r + 7) % 12))) >> k & 1u;
             }
-            score = hit * 10 - extra * 3 + (r == low) * 2 - t / 4;   /* the common types first, on a tie */
+            miss = (int)OM_TYPE_NTONES[t] - hit;        /* tones not held */
+            score = hit * 10 - extra * 3 + (miss == 0) * 10 + (r == low) * 2 - t / 4;   /* the common types first, on a tie */
             if (score > best) {
                 best = score;
                 *root = r;
@@ -712,7 +714,7 @@ static void draw_main(void)
         x = cv_text(x, 4, &FONT_L, name, c);
         cv_text(x + 2, 16, &FONT_B, tn, c);
         om_voicing(ui.root, ui.type, proj.par[P_TRANSPOSE], proj.par[P_OCTAVE], hp, cn, &bn);
-        for (i = 0; i < 3; i++) {
+        for (i = 0; i < OM_TYPE_NTONES[ui.type]; i++) {
             const char *n = OM_NOTE_NAME[cn[i] % 12];
             if (i)
                 notes[k++] = ' ';
@@ -818,8 +820,16 @@ static struct {
 static char sp_buf[ANN_MAX + 1] OM_POOL;
 static uint32_t sp_n;
 /* the chord types in words: the screen's "m" and "M7" differ only in capitals, which the words file ignores */
-static const char *const TYPE_SAID[CH_NTYPES] = {"major", "minor", "7", "major 7", "minor 7", "diminished",
-                                                 "augmented", "suspended 4", "add 9"};
+static const char *const TYPE_SAID[CH_NTYPES] = {"major",     "minor",       "7",
+                                                 "major 7",  "minor 7",     "diminished",
+                                                 "augmented","suspended 4", "add 9",
+                                                 "suspended 2", "6",          "minor 6",
+                                                 "6 9",         "7 suspended 4", "7 flat 5",
+                                                 "7 sharp 5",  "minor 7 flat 5", "diminished 7",
+                                                 "9",          "major 9",    "7 flat 9",
+                                                 "7 sharp 9",  "11",         "13",
+                                                 "13 suspended 4", "minor 11", "minor 13",
+                                                 "major 7 sharp 11", "minor 9"};
 
 static void sp_cat(const char *s)
 {

@@ -9,12 +9,17 @@
 
 static int bad, midi_n, str_on = -1, str_off = -1;   /* the strings' (channel 1) last note on and off */
 static uint8_t str_offs[128];                           /* the strings' notes turned off */
+static int ch_on, ch_off;                               /* the chord register's (channel 2) notes on and off */
 void om_midi_out(uint32_t st, uint32_t d1, uint32_t d2)
 {
     if (st == 0x90 && d2)
         str_on = (int)d1;
     else if (st == 0x80)
         str_offs[str_off = (int)d1 & 127] = 1;
+    else if (st == 0x91)
+        ch_on++;
+    else if (st == 0x81)
+        ch_off++;
     midi_n++;
 }
 
@@ -56,6 +61,13 @@ int main(void)
     check("G major: zone 1 is G3 B3 D4 (manual), bass G2", c[0] == 55 && c[1] == 59 && c[2] == 62 && bass == 43);
     om_voicing(0, CH_7, 0, 0, h, c, &bass);
     check("C7 is a triad without its fifth: C E Bb", c[0] == 60 && c[1] == 64 && c[2] == 58);
+    om_voicing(0, CH_9, 0, 0, h, c, &bass);
+    check("C9: three windows of five (C E G Bb D), the root on top",
+          h[0] == 48 && h[4] == 50 && h[5] == 60 && h[9] == 62 && h[10] == 72 && h[14] == 74 && h[15] == 84);
+    check("C9: chord C4 E4 G3 Bb3 D4, bass C2",
+          c[0] == 60 && c[1] == 64 && c[2] == 55 && c[3] == 58 && c[4] == 62 && bass == 36);
+    om_voicing(0, CH_11, 0, 0, h, c, &bass);
+    check("C11: four windows (C G Bb F), no root on top", h[0] == 48 && h[3] == 53 && h[15] == 89 && c[3] == 65);
     om_voicing(0, CH_MAJ, 2, 1, h, c, &bass);
     check("transpose +2, octave +1: D, a group up", h[0] == 62 && c[0] == 62 && bass == 38);
     {
@@ -67,7 +79,7 @@ int main(void)
                 om_voicing(i, t, 0, 0, h, c, &bass);
                 for (k = 0; k < OM_NSTR; k++)
                     ok &= h[k] >= 42 && h[k] <= 113;
-                for (k = 0; k < OM_NCHORD; k++)
+                for (k = 0; k < OM_TYPE_NTONES[t]; k++)
                     ok &= c[k] >= 54 && c[k] <= 65;
                 ok &= bass >= 36 && bass <= 47;
             }
@@ -93,6 +105,20 @@ int main(void)
     om_gate(0);
     run(44100 / 256);
     check("let go: both end within 1 s", om_chord_level == 0.0f && om_bass_level == 0.0f);
+
+    {   /* a five-note chord: every voice sounds, and changing to a smaller one releases the extra voices */
+        om_chord(0, CH_9);
+        ch_on = 0;
+        om_gate(1);
+        run(10);
+        check("C9 held: five chord voices on (channel 2)", ch_on == 5);
+        ch_on = ch_off = 0;
+        om_chord(0, CH_MAJ);
+        run(1);
+        check("C9 to C: the two extra voices released", ch_off == 2 && ch_on == 0);
+        om_gate(0);
+        run(44100 / 256);
+    }
 
     {   /* the rhythm: Rock 1 at 120 BPM is a 16th every 5512.5 samples; 32 steps in 4 s */
         int n = 0, last = -1, b;

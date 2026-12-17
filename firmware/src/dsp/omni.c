@@ -14,11 +14,50 @@
 #endif
 #define BARRIER() __asm__ volatile("" ::: "memory")
 
-const char *const OM_TYPE_NAME[CH_NTYPES] = {"", "m", "7", "M7", "m7", "dim", "aug", "sus4", "add9"};
+const char *const OM_TYPE_NAME[CH_NTYPES] = {"",
+                                             "m",
+                                             "7",
+                                             "M7",
+                                             "m7",
+                                             "dim",
+                                             "aug",
+                                             "sus4",
+                                             "add9",
+                                             "sus2",
+                                             "6",
+                                             "m6",
+                                             "69",
+                                             "7sus4",
+                                             "7b5",
+                                             "7#5",
+                                             "m7b5",
+                                             "dim7",
+                                             "9",
+                                             "maj9",
+                                             "7b9",
+                                             "7#9",
+                                             "11",
+                                             "13",
+                                             "13sus",
+                                             "m11",
+                                             "m13",
+                                             "M7#11",
+                                             "m9"};
 const char *const OM_NOTE_NAME[12] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
-/* the three tones (semitones over the root); the third tone of a 7th is the 7th, as on the OM */
-const int8_t OM_TYPE_TONES[CH_NTYPES][3] = {
-    {0, 4, 7}, {0, 3, 7}, {0, 4, 10}, {0, 4, 11}, {0, 3, 10}, {0, 3, 6}, {0, 4, 8}, {0, 5, 7}, {0, 4, 2}};
+/* the tones (semitones over the root); the third tone of a 7th is the 7th, as on the OM. An 11th drops
+ * its 9th, a 13th its 9th and 11th; a dim7's last tone (the root again) is left out, the register
+ * holding it once. Unused slots are 0 and never played (OM_TYPE_NTONES). */
+const uint8_t OM_TYPE_NTONES[CH_NTYPES] = {3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 5, 4, 4, 4, 4, 4, 5, 5, 4, 4, 4, 4,
+                                           5, 5, 5, 5, 5};
+const int8_t OM_TYPE_TONES[CH_NTYPES][OM_NCHORD] = {
+    {0, 4, 7, 0, 0},          {0, 3, 7, 0, 0},          {0, 4, 10, 0, 0},         {0, 4, 11, 0, 0},
+    {0, 3, 10, 0, 0},         {0, 3, 6, 0, 0},          {0, 4, 8, 0, 0},          {0, 5, 7, 0, 0},
+    {0, 4, 2, 0, 0},          {0, 2, 7, 0, 0},          {0, 4, 7, 9, 0},          {0, 3, 7, 9, 0},
+    {0, 4, 7, 9, 14},         {0, 5, 7, 10, 0},         {0, 4, 6, 10, 0},         {0, 4, 8, 10, 0},
+    {0, 3, 6, 10, 0},         {0, 3, 6, 9, 0},          {0, 4, 7, 10, 14},        {0, 4, 7, 11, 14},
+    {0, 4, 10, 13, 0},        {0, 4, 10, 15, 0},        {0, 7, 10, 17, 0},        {0, 4, 10, 21, 0},
+    {0, 5, 7, 10, 21},        {0, 3, 7, 10, 17},        {0, 3, 7, 10, 21},        {0, 4, 7, 11, 18},
+    {0, 3, 7, 10, 14}};
 
 static const om_param_t PARAMS[P_NPARAMS] = {
     {"Voice 1", 0, 100, 80}, {"Voice 2", 0, 100, 45}, {"Sustain", 0, 100, 50}, {"Chord", 0, 100, 60},
@@ -78,13 +117,15 @@ void om_voicing(int root, int type, int transpose, int octave, uint8_t harp[OM_N
                 uint8_t *bass)
 {
     const int8_t *t = OM_TYPE_TONES[(unsigned)type < CH_NTYPES ? type : 0];
-    int r = root + transpose, k, i;
-    for (k = 0; k < 5; k++)                       /* windows F#2..F3, F#3..F4, ...: root, 2nd, 3rd tone */
-        for (i = 0; i < 3; i++)
-            harp[3 * k + i] = (uint8_t)fold(r + t[i], 42 + 12 * k + 12 * octave);
-    harp[15] = (uint8_t)fold(r, 42 + 60 + 12 * octave);
-    for (i = 0; i < 3; i++)
-        chord[i] = (uint8_t)fold(r + t[i], 54);  /* F#3..F4, the OM's chord register */
+    int nt = OM_TYPE_NTONES[(unsigned)type < CH_NTYPES ? type : 0], r = root + transpose, k, i;
+    int w = OM_NSTR / nt;                         /* windows of nt tones each: root, 2nd, 3rd tone... */
+    for (k = 0; k < w; k++)
+        for (i = 0; i < nt; i++)
+            harp[k * nt + i] = (uint8_t)fold(r + t[i], 42 + 12 * k + 12 * octave);
+    for (; k * nt < OM_NSTR; k++)                 /* the keys left over (nt 3 and 5): the root on top */
+        harp[k * nt] = (uint8_t)fold(r, 42 + 12 * k + 12 * octave);
+    for (i = 0; i < OM_NCHORD; i++)
+        chord[i] = (uint8_t)(i < nt ? fold(r + t[i], 54) : 0);  /* F#3..F4, the OM's chord register */
     *bass = (uint8_t)fold(r, 36);                 /* C2..B2 */
 }
 
@@ -208,17 +249,22 @@ typedef struct {
 static cv_t chv[OM_NCHORD], bsv;
 static uint8_t bass_kind;                      /* 0 root, 1 fifth, 2 third */
 
+static int ntones(void)
+{
+    return OM_TYPE_NTONES[(unsigned)type < CH_NTYPES ? type : 0];
+}
+
 static int bass_note(void)
 {
-    const int8_t *t = OM_TYPE_TONES[type];
+    const int8_t *t = OM_TYPE_TONES[type];   /* t[1] is the 3rd; on a chord without one (an 11th) it is the 5th */
     return bass_n + (bass_kind == 1 ? 7 : bass_kind == 2 ? t[1] : 0);
 }
 
 static void chord_cmd(char c)
 {
-    int i;
+    int i, nt = ntones();
     if (c == 'T' || c == 'O') {
-        for (i = 0; i < OM_NCHORD; i++) {
+        for (i = 0; i < nt; i++) {
             if (chv[i].st != E_OFF)
                 midi(0x81, chv[i].note, 0);
             chv[i].note = chord_n[i];
@@ -267,13 +313,21 @@ static void retune(void)
             midi(0x90, harp_n[i], (uint32_t)(vel < 1 ? 1 : vel));
         }
     }
-    for (i = 0; i < OM_NCHORD; i++)
+    for (i = 0; i < OM_NCHORD; i++) {
+        if (i >= ntones()) {                       /* the chord shrank: release the extra voices */
+            if (chv[i].st != E_OFF) {
+                midi(0x81, chv[i].note, 0);
+                chv[i].st = E_OFF;
+            }
+            continue;
+        }
         if (chv[i].st != E_OFF && chv[i].note != chord_n[i]) {
             midi(0x81, chv[i].note, 0);
             chv[i].note = chord_n[i];
             chv[i].inc = note_inc(chord_n[i]);
             midi(0x91, chord_n[i], 90);
         }
+    }
     if (bsv.st != E_OFF && bsv.note != bass_note()) {
         midi(0x82, bsv.note, 0);
         bsv.note = (uint8_t)bass_note();

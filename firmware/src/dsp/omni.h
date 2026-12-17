@@ -20,13 +20,21 @@
 
 #define OM_SR 44100.0f
 #define OM_NSTR 16                     /* harp strings: the white keys */
-#define OM_NCHORD 3                    /* the OM's chords are triads */
+#define OM_NCHORD 5                    /* the chord register's voices: the longest chords have five */
 
-/* chord types: the OM-108's nine (all triads: a 7th drops its fifth, as on the Omnichord) */
-enum { CH_MAJ, CH_MIN, CH_7, CH_MAJ7, CH_M7, CH_DIM, CH_AUG, CH_SUS4, CH_ADD9, CH_NTYPES };
-extern const char *const OM_TYPE_NAME[CH_NTYPES];      /* "", "m", "7", "M7", "m7", "dim", "aug", "sus4", "add9" */
+/* chord types: the OM-108's nine triads (a 7th drops its fifth, as on the Omnichord), then the
+ * jazz and gospel extensions: 4 to 5 notes. An 11th drops its 9th; a 13th its 9th and 11th. */
+enum {
+    CH_MAJ, CH_MIN, CH_7, CH_MAJ7, CH_M7, CH_DIM, CH_AUG, CH_SUS4, CH_ADD9,
+    CH_SUS2, CH_6, CH_M6, CH_69, CH_7S4, CH_7B5, CH_7S5, CH_M7B5, CH_DIM7,
+    CH_9, CH_MAJ9, CH_7B9, CH_7S9, CH_11, CH_13, CH_13S4, CH_M11, CH_M13, CH_M7S11, CH_M9,
+    CH_NTYPES
+};
+extern const char *const OM_TYPE_NAME[CH_NTYPES];      /* "", "m", "7", "M7", "m7", "dim", "aug", "sus4", "add9", ... */
 extern const char *const OM_NOTE_NAME[12];             /* "C", "C#"... */
-extern const int8_t OM_TYPE_TONES[CH_NTYPES][3];
+extern const uint8_t OM_TYPE_NTONES[CH_NTYPES];        /* each type's note count, 3..5 */
+extern const int8_t OM_TYPE_TONES[CH_NTYPES][OM_NCHORD];  /* the tones over the root (semitones); past
+                                                           * NTONES the entries are unused */
 
 /* parameters: value ranges in om_param_info() */
 enum {
@@ -83,6 +91,7 @@ extern volatile float om_chord_level, om_bass_level;
 extern volatile uint8_t om_playing, om_step, om_steps;
 extern volatile uint8_t om_drum_hit;           /* bits: drums hit since the UI last cleared it */
 extern volatile uint8_t om_ext;                /* 1: following an external MIDI clock */
-/* the notes a chord gives: harp strings (16, with transpose and octave), chord (3) and bass root */
+/* the notes a chord gives: harp strings (16, with transpose and octave), chord (its tones, OM_TYPE_NTONES
+ * of them in the F#3..F4 window) and bass root */
 void om_voicing(int root, int type, int transpose, int octave, uint8_t harp[OM_NSTR], uint8_t chord[OM_NCHORD],
                 uint8_t *bass);
