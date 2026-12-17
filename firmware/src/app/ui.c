@@ -7,13 +7,18 @@
  *   PLAY           the rhythm on / off (with SYNC START: it waits for the first chord)
  *   REC            SYNC START          ARP   CHORD HOLD          OCT- / OCT+   the plate's octave
  *   HOME SEQ FX SEL GLO   the pages: PLAY, RHYTHM, SOUND, CHORDS, SETUP (EDIT steps through them)
- *   SELECT tempo   ALGORITHM rhythm   PRESETS transpose   KNOB 1-4 the page's four values
- *   SAVE           saves (nothing else does: a dot in the header shows unsaved changes) */
+ *   SELECT         the rhythm page's tempo; elsewhere the transpose
+ *   ALGORITHM      the rhythm page's rhythm; elsewhere the instrument (more sounds later)
+ *   PRESETS        the chord progression browsed (idle on the rhythm page)
+ *   KNOB 1-4 the page's four values
+ *   SAVE           the save popup: KNOB 1 picks the slot, OCT+ yes, OCT- no; it saves the
+ *                  progression and the project (a dot in the header shows unsaved changes) */
 
 enum { V_PLAY, V_RHYTHM, V_SOUND, V_PADS, V_SETUP, NVIEWS };
 static const char *const VIEW_NAME[NVIEWS] = {"Play", "Rhythm", "Sound", "Chords", "Setup"};
-/* the four knobs of each page: a parameter, or one of these */
-enum { K_PADROOT = 100, K_PADTYPE, K_LEDS, K_STRINGS, K_NONE };
+/* the four knobs of each page: a parameter, or one of these. K_INST is the instrument the
+ * ALGORITHM knob cycles outside the rhythm page (not a page knob; more sounds later) */
+enum { K_PADROOT = 100, K_PADTYPE, K_LEDS, K_STRINGS, K_INST, K_NONE };
 static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_VOICE1, P_VOICE2, P_SUSTAIN, P_CHORD},
     {P_RHYTHM, P_TEMPO, P_RHYVOL, P_ABC},
@@ -50,6 +55,9 @@ static struct {
     uint8_t root, type;                /* the chord (before transpose) */
     uint8_t armed;                     /* SYNC START waiting for a chord */
     uint8_t dirty;                     /* the project changed since the last save */
+    uint8_t saving;                    /* the save popup is up: KNOB 1 picks the slot, OCT+ yes, OCT- no */
+    uint8_t save_slot;                 /* the slot the popup shows (1..98 inside; the screen shows it +1) */
+    uint8_t prog;                      /* the chord progression browsed (0 = the factory one) */
     char msg[2][24];
     uint32_t msg_until;
     int8_t touched;                    /* the knob turned last (0..3), shown bright for a moment */
@@ -144,6 +152,8 @@ static int knob_get(int k)
         return proj.leds;
     if (k == K_STRINGS)
         return proj.strings;
+    if (k == K_INST)
+        return proj.voice;
     return 0;
 }
 static void knob_range(int k, int *lo, int *hi)
@@ -153,14 +163,21 @@ static void knob_range(int k, int *lo, int *hi)
         *hi = om_param_info(k)->hi;
     } else {
         *lo = 0;
-        *hi = k == K_PADROOT ? 11 : k == K_PADTYPE ? CH_NTYPES - 1 : k == K_LEDS ? 2 : k == K_STRINGS ? 1 : 0;
+        *hi = k == K_PADROOT ? 11 : k == K_PADTYPE ? CH_NTYPES - 1 : k == K_LEDS ? 2 : k == K_STRINGS ? 1
+                                                                                                         : k == K_INST ? 11
+                                                                                                                       : 0;
     }
 }
 static const char *knob_name(int k)
 {
     if (k < P_NPARAMS)
         return om_param_info(k)->name;
-    return k == K_PADROOT ? "Root" : k == K_PADTYPE ? "Type" : k == K_LEDS ? "Lights" : k == K_STRINGS ? "Strings" : "";
+    return k == K_PADROOT   ? "Root"
+           : k == K_PADTYPE ? "Type"
+           : k == K_LEDS    ? "Lights"
+           : k == K_STRINGS ? "Strings"
+           : k == K_INST    ? "Instrument"
+                            : "";
 }
 static void knob_text(int k, char *b)
 {
@@ -183,6 +200,8 @@ static void knob_text(int k, char *b)
         const char *n = v ? "Follow" : "Ring";
         while ((*b++ = *n++))
             ;
+    } else if (k == K_INST) {                    /* the instrument, numbered from 1 (more sounds later) */
+        itoa_u((uint32_t)v + 1u, b);
     } else {
         b[0] = 0;
     }
@@ -214,6 +233,8 @@ static void knob_set(int k, int v)
     } else if (k == K_STRINGS) {
         proj.strings = (uint8_t)v;
         om_strings(v);
+    } else if (k == K_INST) {
+        proj.voice = (uint8_t)v;
     }
     mark_dirty();
 }
@@ -296,6 +317,8 @@ static void set_view(int v)
 
 static void button(int b)
 {
+    if (ui.saving && b != B_SAVE && b != B_OCTDN && b != B_OCTUP)
+        ui.saving = 0;                          /* any other button: the popup closes, then its own act */
     switch (b) {
     case B_HOME: set_view(V_PLAY); break;
     case B_SEQ: set_view(V_RHYTHM); break;
@@ -334,6 +357,25 @@ static void button(int b)
         mark_dirty();
         break;
     case B_OCTDN: case B_OCTUP:
+        if (ui.saving) {                         /* the popup's no / yes; the OCT keys are not octaves now */
+            ui.saving = 0;
+            if (b == B_OCTUP) {                  /* yes: the slot's chords, and the project */
+                char t[12];
+                ui.prog = ui.save_slot;          /* what was saved is what is browsed now (saved with it) */
+                proj.prog = ui.prog;
+                if (prog_capture((int)ui.save_slot) == 0 && project_save() == 0) {
+                    ui.dirty = 0;
+                    t[0] = 'S'; t[1] = 'L'; t[2] = 'O'; t[3] = 'T'; t[4] = ' ';
+                    itoa_u((uint32_t)ui.save_slot + 1u, t + 5);
+                    say("SAVED", t);
+                } else {
+                    warn("NOT SAVED", "FLASH ERROR");
+                }
+            } else {
+                say("SAVE", "CANCELLED");
+            }
+            break;
+        }
         knob_set(P_OCTAVE, proj.par[P_OCTAVE] + (b == B_OCTUP ? 1 : -1));
         {
             char t[8];
@@ -342,11 +384,18 @@ static void button(int b)
         }
         break;
     case B_SAVE:
-        if (project_save() == 0) {
-            ui.dirty = 0;
-            say("SAVED", 0);
+        if (ui.saving) {                         /* SAVE again: the popup closes, nothing saved */
+            ui.saving = 0;
+            say("SAVE", "CANCELLED");
         } else {
-            warn("NOT SAVED", "FLASH ERROR");
+            ui.saving = 1;                       /* the popup: KNOB 1 picks the slot, OCT+ yes, OCT- no */
+            ui.save_slot = ui.prog >= 1 ? ui.prog : 1;
+            {
+                char t[12];
+                t[0] = 'S'; t[1] = 'L'; t[2] = 'O'; t[3] = 'T'; t[4] = ' ';
+                itoa_u((uint32_t)ui.save_slot + 1u, t + 5);
+                say("SAVE", t);
+            }
         }
         break;
     default: break;
@@ -510,18 +559,48 @@ static void input(void)
                 pad_up((int)i);
         }
     midi_in();
-    if ((e = plat_enc(EN_SELECT)) != 0)
-        turn(EN_SELECT, P_TEMPO, e);
-    if ((e = plat_enc(EN_ALGO)) != 0)
-        knob_set(P_RHYTHM, proj.par[P_RHYTHM] + (e > 0 ? 1 : -1));
-    if ((e = plat_enc(EN_PRESET)) != 0)
-        knob_set(P_TRANSPOSE, proj.par[P_TRANSPOSE] + (e > 0 ? 1 : -1));
-    for (i = 0; i < 4; i++)
-        if ((e = plat_enc(EN_K1 + (int)i)) != 0) {
-            turn(EN_K1 + (int)i, VIEW_KNOB[ui.view][i], e);
-            ui.touched = (int8_t)i;
+    if (ui.saving) {                             /* the popup is up: KNOB 1 picks the slot; the dedicated
+                                                  * knobs and the page's others idle (and are drained) */
+        if ((e = plat_enc(EN_K1)) != 0) {
+            int v = (int)ui.save_slot + (int)e;
+            ui.save_slot = (uint8_t)(v < 1 ? 1 : v > NPSLOTS ? NPSLOTS : v);
+            ui.touched = 0;
             ui.touch_until = plat_ms() + 1200u;
         }
+        (void)plat_enc(EN_SELECT);
+        (void)plat_enc(EN_ALGO);
+        (void)plat_enc(EN_PRESET);
+        for (i = 1; i < 4; i++)
+            (void)plat_enc(EN_K1 + (int)i);
+    } else {
+        if ((e = plat_enc(EN_SELECT)) != 0)      /* the rhythm section's own knob on its page,
+                                                  * the transpose elsewhere (as PRESETS was) */
+            turn(EN_SELECT, ui.view == V_RHYTHM ? P_TEMPO : P_TRANSPOSE, e);
+        if ((e = plat_enc(EN_ALGO)) != 0) {      /* the rhythm on its page, the instrument elsewhere */
+            if (ui.view == V_RHYTHM)
+                knob_set(P_RHYTHM, proj.par[P_RHYTHM] + (e > 0 ? 1 : -1));
+            else
+                turn(EN_ALGO, K_INST, e);
+        }
+        if ((e = plat_enc(EN_PRESET)) != 0 && ui.view != V_RHYTHM) {   /* the chord progression; idle on Rhythm */
+            int v = (int)ui.prog + (int)e;
+            ui.prog = (uint8_t)(v < 0 ? 0 : v >= NPROGS ? NPROGS - 1 : v);
+            proj.prog = ui.prog;
+            prog_recall((int)ui.prog);           /* the browsed slot's chords become the buttons' */
+            if (ui.pad >= 0 && ui.pad == (int8_t)ui.pad_sel) {         /* the button edited is the one sounding */
+                ui.root = proj.pad_root[ui.pad_sel];
+                ui.type = proj.pad_type[ui.pad_sel];
+                om_chord(ui.root, ui.type);
+            }
+            mark_dirty();
+        }
+        for (i = 0; i < 4; i++)
+            if ((e = plat_enc(EN_K1 + (int)i)) != 0) {
+                turn(EN_K1 + (int)i, VIEW_KNOB[ui.view][i], e);
+                ui.touched = (int8_t)i;
+                ui.touch_until = plat_ms() + 1200u;
+            }
+    }
 }
 
 /* ------------------------------------------------------------- screen --- */
@@ -560,9 +639,11 @@ static void draw_header(void)
 {
     char t[24];
     int msg = plat_ms() < ui.msg_until;
-    uint32_t h = hash(hash(hash(2166136261u, ui.view), om_playing | ui.armed << 1 | proj.hold << 2 | proj.sync << 3 |
-                                                       ui.dirty << 4 | (uint32_t)msg << 5),
-                      (uint32_t)proj.par[P_RHYTHM] << 8 | (uint32_t)proj.par[P_TEMPO] | (uint32_t)om_ext << 20);
+    uint32_t h = hash(hash(hash(2166136261u, ui.view),
+                             om_playing | ui.armed << 1 | proj.hold << 2 | proj.sync << 3 | ui.dirty << 4 |
+                                 (uint32_t)msg << 5 | ui.saving << 6 | (uint32_t)ui.save_slot << 7),
+                      (uint32_t)proj.par[P_RHYTHM] << 8 | (uint32_t)proj.par[P_TEMPO] | (uint32_t)om_ext << 20 |
+                          (uint32_t)ui.prog << 21 | (uint32_t)proj.voice << 28);
     if (msg)
         h = hash(hash(h, (uint32_t)ui.msg[0][0] << 8 | ui.msg[0][1]), ui.msg_until);
     if (om_playing)
@@ -614,6 +695,19 @@ static void draw_header(void)
             int32_t w = text_w(&FONT_XS, "SYNC") + 10;
             cv_round(x, 6, w, 16, 6, K_RHY_T);
             cv_text(x + 5, 7, &FONT_XS, "SYNC", K_RHY);
+            x += w + 4;
+        }
+        if (proj.voice && x < 96) {              /* the instrument the ALGORITHM knob cycles (room left:
+                                                  * HOLD and SYNC come first) */
+            char t[10];
+            const char *p = "INST ";
+            int k = 0;
+            while (*p)
+                t[k++] = *p++;
+            itoa_u((uint32_t)proj.voice + 1u, t + k);
+            int32_t w = text_w(&FONT_XS, t) + 10;
+            cv_round(x, 6, w, 16, 6, K_CHORD_T);
+            cv_text(x + 5, 7, &FONT_XS, t, K_CHORD);
             x += w + 4;
         }
         if (ui.dirty)
@@ -697,6 +791,7 @@ static void draw_main(void)
              (uint32_t)proj.par[P_TRANSPOSE] << 8 | (uint32_t)(om_chord_level * 8.0f));
     for (s = 0; s < NPADS; s++)
         h = hash(h, proj.pad_root[s] | proj.pad_type[s] << 4);
+    h = hash(h, (uint32_t)ui.saving | (uint32_t)ui.save_slot << 8 | (uint32_t)ui.prog << 16);
     if (ui.view == V_RHYTHM)
         h = hash(hash(h, om_playing ? om_step : 255u), (uint32_t)proj.par[P_RHYTHM]);
     if (h == ui.sig[1])
@@ -724,11 +819,32 @@ static void draw_main(void)
         notes[k] = 0;
         cv_text(240 - 12 - text_w(&FONT_S, notes), 14, &FONT_S, notes, K_DIM);
     }
+    if (ui.prog) {                               /* the progression browsed (the PRESETS knob), small */
+        char t[10];
+        const char *p = "PROG ";
+        int k = 0;
+        while (*p)
+            t[k++] = *p++;
+        itoa_u((uint32_t)ui.prog + 1u, t + k);
+        cv_text(240 - 12 - text_w(&FONT_XS, t), 27, &FONT_XS, t, K_DIM);
+    }
     if (ui.view == V_RHYTHM)
         draw_rhythm(44, 62);
     else
         draw_strings(44, 54);
     draw_pads(112);
+    if (ui.saving) {                             /* the save popup: the slot, OCT- no / OCT+ yes */
+        cv_round(34, 40, 172, 72, 6, K_LINE);
+        cv_round(36, 42, 168, 68, 5, K_PANEL);
+        text_c(120, 46, &FONT_XS, "SAVE TO SLOT", K_DIM);
+        {
+            char t[4];
+            itoa_u((uint32_t)ui.save_slot + 1u, t);
+            text_c(120, 58, &FONT_L, t, K_TEXT);
+        }
+        text_c(76, 98, &FONT_XS, "OCT- NO", K_DIM);
+        text_c(168, 98, &FONT_XS, "OCT+ YES", K_CHORD);
+    }
     cv_blit(0, MAIN_Y);
 }
 
@@ -808,11 +924,13 @@ static void leds(void)
  * with its knobs; a knob's value as it turns; the chord a button (or MIDI) plays; play and stop; what a
  * button did (say). WHERE (the reader asks, or it has just started listening) is everything on the screen.
  * Nothing is built while no reader listens. */
-#define SP_NV (P_NPARAMS + 4)                  /* the values watched: the parameters, the button's root and type, lights,
-                                                * strings */
+#define SP_NV (P_NPARAMS + 5)                  /* the values watched: the parameters, the button's root and type, lights,
+                                                * strings, the instrument */
 static struct {
     uint32_t ctx;                              /* the page, hashed: a change is said */
     int32_t chord;                             /* the chord said last: button | root | type, -1 none */
+    uint8_t prog;                              /* the progression browsed, said last */
+    int16_t slot;                              /* the save popup's slot, said last */
     int16_t val[SP_NV];
     int8_t playing, armed;
     uint8_t started;
@@ -857,13 +975,20 @@ static void sp_chord(int root, int type)       /* "C# minor 7" (transposed, as t
     sp_cat(TYPE_SAID[type]);
 }
 
-/* the page: its name, and its knobs; all: the header and the chord too */
+/* the page: its name, and its knobs; all: the header and the chord too. The save popup stands for
+ * the page while it is up. */
 static void sp_screen(int all)
 {
     char t[12];
     int i;
     sp_n = 0;
     sp_buf[0] = 0;
+    if (ui.saving) {
+        sp_cat("Save popup, slot ");
+        itoa_u((uint32_t)ui.save_slot + 1u, t);
+        sp_cat(t);
+        return;
+    }
     sp_cat(VIEW_NAME[ui.view]);
     sp_cat(" page");                           /* "Play page": not the transport's "Play" */
     if (ui.view == V_PADS) {
@@ -904,6 +1029,8 @@ static void sp_snap(void)
     for (i = 0; i < SP_NV; i++)
         sp.val[i] = (int16_t)knob_get(sp_knob_of(i));
     sp.chord = sp_chord_now();
+    sp.prog = ui.prog;                          /* said by the progression itself, not as a knob */
+    sp.slot = (int16_t)ui.save_slot;            /* (a save said the slot: not again as one) */
     sp.playing = (int8_t)om_playing;
     sp.armed = (int8_t)ui.armed;
 }
@@ -942,6 +1069,27 @@ static void speak(void)
         sp_snap();
         sp_screen(0);
         ann_later(sp_buf, ANN_NOW, 200u, now);
+        return;
+    }
+    if (ui.prog != sp.prog) {                         /* the progression browsed (the PRESETS knob) */
+        char t[12];
+        sp.prog = ui.prog;
+        sp_snap();                                    /* the buttons' new chords: not said as knob turns */
+        sp_n = 0;
+        sp_cat("Progression ");
+        itoa_u((uint32_t)ui.prog + 1u, t);
+        sp_cat(t);
+        ann_say(sp_buf, 0, ANN_NOW);
+        return;
+    }
+    if (ui.saving && ui.save_slot != sp.slot) {       /* the popup's slot picker (KNOB 1) */
+        char t[12];
+        sp.slot = (int16_t)ui.save_slot;
+        sp_n = 0;
+        sp_cat("Slot ");
+        itoa_u((uint32_t)ui.save_slot + 1u, t);
+        sp_cat(t);
+        ann_say(sp_buf, 0, ANN_NOW);
         return;
     }
     for (i = 0; i < SP_NV; i++) {                     /* a knob turning (or an encoder) */
@@ -1042,6 +1190,8 @@ void ui_init(void)
     memset(&ui, 0, sizeof ui);
     ui.pad = -1;
     ui.touched = -1;
+    ui.prog = proj.prog;                         /* the progression browsed, as saved in the project */
+    ui.save_slot = 1;                            /* (the save popup always sets it when it opens) */
     ui.root = proj.pad_root[1];                  /* C, the second button */
     ui.type = proj.pad_type[1];
     sound_chord();

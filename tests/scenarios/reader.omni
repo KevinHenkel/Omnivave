@@ -22,28 +22,42 @@ said Strings Follow
 spin K4 -1
 wait 300
 said Strings Ring
-# the encoders
+# the encoders: off the rhythm page SELECT transposes, ALGORITHM cycles the instrument and PRESETS
+# browses the chord progressions; on the rhythm page SELECT and ALGORITHM are the rhythm section's own,
+# and PRESETS is idle
+turn SELECT 2 200
+wait 300
+said Transpose +2
+turn ALGO 1
+wait 300
+said Instrument 2
+turn PRESET 1
+wait 300
+said Progression 2
+turn PRESET -1
+wait 300
+said Progression 1
+tap SEQ
+wait 300
+said Rhythm page: Rhythm Rock 1, Tempo 116, Drums 70, Auto bass On
 turn SELECT 2 200
 wait 300
 said Tempo 118
 turn ALGO 1
 wait 300
 said Rhythm Rock 2
-turn PRESET 1
+tap FX
 wait 300
-said Transpose +1
-turn PRESET -1
-wait 300
-said Transpose 0
-# a chord button: its chord, at once (ENV held: the minor)
+# a chord button: its chord, at once, transposed as the screen shows (SELECT left it +2);
+# ENV held: the minor
 key b1 down
 wait 50
-said C major
+said D major
 key b1 up
 press ENV
 key b2 down
 wait 50
-said G minor
+said A minor
 key b2 up
 release ENV
 wait 100
@@ -73,7 +87,10 @@ said OCTAVE +1
 tap OCT-
 wait 300
 tap SAVE
-said SAVED
+said SAVE SLOT 2
+tap OCT+
+wait 300
+said SAVED SLOT 2
 # the CHORDS page: the button pressed, then a knob on it
 tap SEL
 key b6 down
@@ -83,12 +100,12 @@ said Chords page, button 7: Root G, Type 7
 spin K2 1
 wait 300
 said Type major 7
-# a chord from MIDI, channel 2
+# a chord from MIDI, channel 2 (transposed +2, as the screen shows)
 midi 91 3C 64
 midi 91 40 64
 midi 91 43 64
 wait 50
-said C major
+said D major
 midi 81 3C 00
 midi 81 40 00
 midi 81 43 00

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* OMNI project: one flash object (OBJ_PROJ). A project of another format, or none, gives the
- * defaults. Part of the unity build, after app.h. */
+/* OMNI project: one flash object (OBJ_PROJ), and the chord progressions in another (OBJ_PROG). A
+ * project of another format, or none, gives the defaults; so do missing or foreign progressions.
+ * Part of the unity build, after app.h. */
 project_t proj;
 
 /* the factory chord buttons, left to right, in C: the primary chords on the first group of three,
@@ -43,6 +44,10 @@ static int project_valid(void)
             return 0;
     if (proj.strings > 1u)                       /* (a project from before Strings has 0 here: Ring) */
         proj.strings = 0;
+    if (proj.voice > 11u)                        /* (a project from before the instrument knob: 0) */
+        proj.voice = 0;
+    if (proj.prog >= NPROGS)
+        proj.prog = 0;
     return 1;
 }
 
@@ -65,4 +70,83 @@ void project_apply(void)
     for (i = 0; i < P_NPARAMS; i++)
         om_set(i, proj.par[i]);
     om_strings(proj.strings);
+}
+
+/* ------------------------------------------------------- progressions --- */
+/* the chord progressions: the chords of the eleven buttons, in 99 slots, in their own flash object
+ * (OBJ_PROG). Slot 0 is the factory progression above, never written; the user's 98 slots start as
+ * copies of it, so every slot always holds chords. */
+#define PROG_MAGIC 0x47504D4Fu           /* "OMGP" */
+#define PROG_FORMAT 1u
+
+typedef struct {
+    uint32_t magic, format;
+    uint8_t root[NPSLOTS][NPADS], type[NPSLOTS][NPADS];
+    uint8_t rsv[2];
+} prog_store_t;
+static prog_store_t pstore;
+
+static void prog_defaults(void)
+{
+    int i, p;
+    memset(&pstore, 0, sizeof pstore);
+    pstore.magic = PROG_MAGIC;
+    pstore.format = PROG_FORMAT;
+    for (i = 0; i < NPSLOTS; i++)
+        for (p = 0; p < NPADS; p++) {
+            pstore.root[i][p] = PAD_ROOT[p];
+            pstore.type[i][p] = PAD_TYPE[p];
+        }
+}
+
+static int prog_valid(void)
+{
+    int i, p;
+    if (pstore.magic != PROG_MAGIC || pstore.format != PROG_FORMAT)
+        return 0;
+    for (i = 0; i < NPSLOTS; i++)
+        for (p = 0; p < NPADS; p++)
+            if (pstore.root[i][p] > 11u || pstore.type[i][p] >= CH_NTYPES)
+                return 0;
+    return 1;
+}
+
+void prog_load(void)
+{
+    int n;
+    memset(&pstore, 0, sizeof pstore);
+    n = plat_store_load(OBJ_PROG, &pstore, sizeof pstore);
+    if (n >= 8 && prog_valid())
+        return;
+    prog_defaults();
+}
+
+int prog_save(void) { return plat_store_save(OBJ_PROG, &pstore, sizeof pstore); }
+
+void prog_recall(int slot)                /* slot 0..98 into the project's pads */
+{
+    int p;
+    if (slot < 1) {
+        for (p = 0; p < NPADS; p++) {
+            proj.pad_root[p] = PAD_ROOT[p];
+            proj.pad_type[p] = PAD_TYPE[p];
+        }
+        return;
+    }
+    for (p = 0; p < NPADS; p++) {
+        proj.pad_root[p] = pstore.root[slot - 1][p];
+        proj.pad_type[p] = pstore.type[slot - 1][p];
+    }
+}
+
+int prog_capture(int slot)                /* the project's pads into slot 1..98, saved */
+{
+    int p;
+    if (slot < 1 || slot > NPSLOTS)
+        return -1;
+    for (p = 0; p < NPADS; p++) {
+        pstore.root[slot - 1][p] = proj.pad_root[p];
+        pstore.type[slot - 1][p] = proj.pad_type[p];
+    }
+    return prog_save();
 }

@@ -12,6 +12,9 @@
 #define PROJ_MAGIC 0x494E4D4Fu           /* "OMNI" */
 #define PROJ_FORMAT 2u                   /* 2: Lo-fi's slot became Chord rev (0.2); a format 1 loads */
 #define NPADS 11                         /* the black keys: chord buttons */
+#define NPROGS 99                        /* chord progressions: slot 1 (index 0) is the factory one, never saved
+                                          * over; the other 98 are the user's */
+#define NPSLOTS (NPROGS - 1)             /* the user slots */
 
 typedef struct {
     uint32_t magic, format;
@@ -22,7 +25,9 @@ typedef struct {
     uint8_t leds;                        /* lights: 0 off, 1 keys and the buttons' glow, 2 keys only */
     uint8_t strings;                     /* on a chord change, strings still ringing: 0 Ring (keep their notes),
                                           * 1 Follow (go on at the new chord's) */
-    uint8_t rsv[12];                     /* room to grow: an older, shorter project loads (zeros here) */
+    uint8_t voice;                       /* the instrument the ALGORITHM knob cycles (more sounds later) */
+    uint8_t prog;                        /* the chord progression browsed (0 = the factory one) */
+    uint8_t rsv[10];                     /* room to grow: an older, shorter project loads (zeros here) */
 } project_t;
 
 extern project_t proj;
@@ -31,6 +36,15 @@ void project_defaults(void);
 int project_load(void);                  /* 0 = loaded; else defaults are in place */
 int project_save(void);                  /* 0 = saved and verified */
 void project_apply(void);                /* every value to the engine (boot, load) */
+
+/* chord progressions: the chords of the eleven buttons, in 99 slots (its own flash object, OBJ_PROG).
+ * Slot 0 is the factory progression (the constants in project.c), never written; slots 1..98 are the
+ * user's. prog_load() at boot, with project_load(); prog_recall() puts a slot's chords into the
+ * project's pads; prog_capture() writes the project's pads into a slot and saves. */
+void prog_load(void);                    /* 0 = loaded; else all slots hold the factory progression */
+int prog_save(void);                     /* 0 = saved and verified */
+void prog_recall(int slot);              /* slot 0..98 into proj's pads */
+int prog_capture(int slot);              /* proj's pads into slot 1..98, saved; 0 = ok */
 
 void ui_init(void);
 void ui_frame(void);

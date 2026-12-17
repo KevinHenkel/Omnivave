@@ -283,6 +283,7 @@ static void fm1_main(void)
     led_pos_init();
     om_init();
     project_load();                                 /* defaults when nothing (or another format) is saved */
+    prog_load();                                    /* the chord progressions (same) */
     project_apply();
     audio_init();
     usb_start();

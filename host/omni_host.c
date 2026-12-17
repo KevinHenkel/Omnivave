@@ -314,6 +314,7 @@ static void boot(void)
 {
     om_init();
     project_load();
+    prog_load();
     project_apply();
     lcd_fill(0, 0, 240, 240, 0);
     ui_init();
@@ -410,6 +411,14 @@ static int expect(const char *what, const char *val)
         got = ui.armed;
     else if (!strcmp(what, "dirty"))
         got = ui.dirty;
+    else if (!strcmp(what, "saving"))
+        got = ui.saving;
+    else if (!strcmp(what, "slot"))
+        got = ui.save_slot;
+    else if (!strcmp(what, "prog"))
+        got = ui.prog;
+    else if (!strcmp(what, "voice"))
+        got = proj.voice;
     else if (!strcmp(what, "store_writes"))
         got = (int)store_writes;
     else if (!strcmp(what, "clocks_out"))
