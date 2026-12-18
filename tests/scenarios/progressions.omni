@@ -1,6 +1,8 @@
-# chord progressions: PRESETS browses the 99 slots (slot 1 is the factory progression, never saved
-# over; the screen shows 2..99 for the user's); SAVE pops a slot, KNOB 1 picks it, OCT+ yes (the slot
-# and the project), OCT- no. Off the rhythm page SELECT transposes and ALGORITHM cycles the instrument.
+# chord progressions: PRESETS browses the 99 slots off the rhythm page (slot 1 is the factory
+# progression, never saved over; the screen shows 2..99 for the user's) and picks the rhythm on it;
+# SAVE pops a slot, KNOB 1 picks it, SAVE again saves (the slot and the project); a slot holding its
+# own pattern asks first (OCT+ yes, OCT- no; the OCT keys idle while picking). Off the rhythm page
+# SELECT transposes and ALGORITHM cycles the instrument; on it SELECT is the tempo, ALGORITHM idle.
 wait 100
 expect prog 0
 expect voice 0
@@ -19,19 +21,20 @@ expect prog 4
 expect padtype1 0
 spin PRESET -4
 expect prog 0
-# on the rhythm page: SELECT and ALGORITHM are the rhythm section's own; PRESETS is idle
+# on the rhythm page: SELECT is the tempo, PRESETS the rhythm; ALGORITHM is idle
 tap SEQ
 wait 50
 spin SELECT 2
 expect par5 118
-spin ALGO 1
-expect par4 1
+spin ALGO 2
+expect par4 0
 spin PRESET 3
+expect par4 3
 expect prog 0
 tap HOME
 wait 50
 expect voice 3
-# SAVE: the popup, KNOB 1 picks the slot, OCT+ saves the slot and the project
+# SAVE: the popup, KNOB 1 picks the slot, SAVE again saves the slot and the project (a free slot)
 tap SEL
 tapkey b1
 spin K2 2
@@ -42,10 +45,11 @@ expect saving 1
 expect slot 1
 spin K1 4
 expect slot 5
-tap OCT+
+tap SAVE
 expect saving 0
 expect prog 5
 expect dirty 0
+expect ask 0
 # the slot holds the buttons' chords, and survives a restart
 reboot
 wait 100
@@ -57,7 +61,8 @@ expect padtype1 0
 spin PRESET 5
 expect prog 5
 expect padtype1 2
-# OCT- cancels: nothing saved, the project stays dirty
+# the slot holds its own pattern: SAVE again asks, OCT- says no — nothing saved, the dirty stays;
+# the OCT keys idle while the slot is still being picked
 tap SEL
 tapkey b1
 spin K2 1
@@ -67,9 +72,36 @@ tap SAVE
 expect saving 1
 expect slot 5
 tap OCT-
+expect saving 1
+expect ask 0
+tap SAVE
+expect ask 1
+tap OCT-
 expect saving 0
 expect dirty 1
-# the picker stops at the user slots: the screen shows 2 .. 99
+# SAVE while it asks steps away: nothing saved, the project stays dirty
+tap SAVE
+expect saving 1
+expect slot 5
+tap SAVE
+expect ask 1
+tap SAVE
+expect saving 0
+expect dirty 1
+# OCT+ says yes: the slot is overwritten, and it comes back after a restart
+tap SAVE
+expect saving 1
+tap SAVE
+expect ask 1
+tap OCT+
+expect saving 0
+expect dirty 0
+expect prog 5
+reboot
+wait 100
+expect prog 5
+expect padtype1 3
+# the picker stops at the user slots: the screen shows 2 .. 99; another button closes the popup
 tap SAVE
 expect saving 1
 spin K1 -200
@@ -77,4 +109,9 @@ expect slot 1
 spin K1 200
 expect slot 98
 tap OCT-
+expect saving 1
+tap OCT+
+expect saving 1
+tap HOME
 expect saving 0
+expect view 0

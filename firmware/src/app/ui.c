@@ -8,11 +8,13 @@
  *   REC            SYNC START          ARP   CHORD HOLD          OCT- / OCT+   the plate's octave
  *   HOME SEQ FX SEL GLO   the pages: PLAY, RHYTHM, SOUND, CHORDS, SETUP (EDIT steps through them)
  *   SELECT         the rhythm page's tempo; elsewhere the transpose
- *   ALGORITHM      the rhythm page's rhythm; elsewhere the instrument (more sounds later)
- *   PRESETS        the chord progression browsed (idle on the rhythm page)
+ *   ALGORITHM      the instrument (more sounds later); idle on the rhythm page
+ *   PRESETS        the rhythm page's rhythm; elsewhere the chord progression browsed
  *   KNOB 1-4 the page's four values
- *   SAVE           the save popup: KNOB 1 picks the slot, OCT+ yes, OCT- no; it saves the
- *                  progression and the project (a dot in the header shows unsaved changes) */
+ *   SAVE           the save popup: KNOB 1 picks the slot, SAVE again saves it; a slot holding its own
+ *                  pattern asks first ("OVERWRITE SAVED PRESET?", OCT+ yes, OCT- no; the OCT keys idle
+ *                  while picking) — it saves the progression and the project (a dot in the header shows
+ *                  unsaved changes) */
 
 enum { V_PLAY, V_RHYTHM, V_SOUND, V_PADS, V_SETUP, NVIEWS };
 static const char *const VIEW_NAME[NVIEWS] = {"Play", "Rhythm", "Sound", "Chords", "Setup"};
@@ -55,7 +57,8 @@ static struct {
     uint8_t root, type;                /* the chord (before transpose) */
     uint8_t armed;                     /* SYNC START waiting for a chord */
     uint8_t dirty;                     /* the project changed since the last save */
-    uint8_t saving;                    /* the save popup is up: KNOB 1 picks the slot, OCT+ yes, OCT- no */
+    uint8_t saving;                    /* the save popup is up: KNOB 1 picks the slot, SAVE again saves */
+    uint8_t save_ask;                  /* the popup asks first: the slot holds its own pattern (OCT+ yes, OCT- no) */
     uint8_t save_slot;                 /* the slot the popup shows (1..98 inside; the screen shows it +1) */
     uint8_t prog;                      /* the chord progression browsed (0 = the factory one) */
     char msg[2][24];
@@ -315,10 +318,29 @@ static void set_view(int v)
     ui.touched = -1;
 }
 
+static void save_slot_now(void)                 /* the popup's slot, saved: its chords, and the project too */
+{
+    char t[12];
+    ui.saving = 0;
+    ui.save_ask = 0;
+    ui.prog = ui.save_slot;                     /* what was saved is what is browsed now (saved with it) */
+    proj.prog = ui.prog;
+    if (prog_capture((int)ui.save_slot) == 0 && project_save() == 0) {
+        ui.dirty = 0;
+        t[0] = 'S'; t[1] = 'L'; t[2] = 'O'; t[3] = 'T'; t[4] = ' ';
+        itoa_u((uint32_t)ui.save_slot + 1u, t + 5);
+        say("SAVED", t);
+    } else {
+        warn("NOT SAVED", "FLASH ERROR");
+    }
+}
+
 static void button(int b)
 {
-    if (ui.saving && b != B_SAVE && b != B_OCTDN && b != B_OCTUP)
+    if (ui.saving && b != B_SAVE && b != B_OCTDN && b != B_OCTUP) {
         ui.saving = 0;                          /* any other button: the popup closes, then its own act */
+        ui.save_ask = 0;
+    }
     switch (b) {
     case B_HOME: set_view(V_PLAY); break;
     case B_SEQ: set_view(V_RHYTHM); break;
@@ -357,24 +379,16 @@ static void button(int b)
         mark_dirty();
         break;
     case B_OCTDN: case B_OCTUP:
-        if (ui.saving) {                         /* the popup's no / yes; the OCT keys are not octaves now */
-            ui.saving = 0;
-            if (b == B_OCTUP) {                  /* yes: the slot's chords, and the project */
-                char t[12];
-                ui.prog = ui.save_slot;          /* what was saved is what is browsed now (saved with it) */
-                proj.prog = ui.prog;
-                if (prog_capture((int)ui.save_slot) == 0 && project_save() == 0) {
-                    ui.dirty = 0;
-                    t[0] = 'S'; t[1] = 'L'; t[2] = 'O'; t[3] = 'T'; t[4] = ' ';
-                    itoa_u((uint32_t)ui.save_slot + 1u, t + 5);
-                    say("SAVED", t);
-                } else {
-                    warn("NOT SAVED", "FLASH ERROR");
+        if (ui.saving) {                         /* the popup's: the OCT keys are not octaves now */
+            if (ui.save_ask) {                   /* the overwrite question's no / yes */
+                if (b == B_OCTUP)
+                    save_slot_now();
+                else {
+                    ui.saving = 0;
+                    say("SAVE", "CANCELLED");
                 }
-            } else {
-                say("SAVE", "CANCELLED");
             }
-            break;
+            break;                               /* while the slot is picked they idle */
         }
         knob_set(P_OCTAVE, proj.par[P_OCTAVE] + (b == B_OCTUP ? 1 : -1));
         {
@@ -384,11 +398,19 @@ static void button(int b)
         }
         break;
     case B_SAVE:
-        if (ui.saving) {                         /* SAVE again: the popup closes, nothing saved */
-            ui.saving = 0;
-            say("SAVE", "CANCELLED");
+        if (ui.saving) {
+            if (ui.save_ask) {                   /* SAVE while it asks: it steps away, nothing saved */
+                ui.saving = 0;
+                say("SAVE", "CANCELLED");
+            } else if (prog_custom((int)ui.save_slot)) {   /* the slot holds its own pattern: ask first */
+                ui.save_ask = 1;
+                say("OVERWRITE", "SAVED PRESET?");
+            } else {                             /* SAVE again: the slot and the project, saved */
+                save_slot_now();
+            }
         } else {
-            ui.saving = 1;                       /* the popup: KNOB 1 picks the slot, OCT+ yes, OCT- no */
+            ui.saving = 1;                       /* the popup: KNOB 1 picks the slot, SAVE again saves */
+            ui.save_ask = 0;
             ui.save_slot = ui.prog >= 1 ? ui.prog : 1;
             {
                 char t[12];
@@ -564,6 +586,7 @@ static void input(void)
         if ((e = plat_enc(EN_K1)) != 0) {
             int v = (int)ui.save_slot + (int)e;
             ui.save_slot = (uint8_t)(v < 1 ? 1 : v > NPSLOTS ? NPSLOTS : v);
+            ui.save_ask = 0;                     /* a new slot: the picker again (any question was its own) */
             ui.touched = 0;
             ui.touch_until = plat_ms() + 1200u;
         }
@@ -576,23 +599,24 @@ static void input(void)
         if ((e = plat_enc(EN_SELECT)) != 0)      /* the rhythm section's own knob on its page,
                                                   * the transpose elsewhere (as PRESETS was) */
             turn(EN_SELECT, ui.view == V_RHYTHM ? P_TEMPO : P_TRANSPOSE, e);
-        if ((e = plat_enc(EN_ALGO)) != 0) {      /* the rhythm on its page, the instrument elsewhere */
-            if (ui.view == V_RHYTHM)
-                knob_set(P_RHYTHM, proj.par[P_RHYTHM] + (e > 0 ? 1 : -1));
-            else
-                turn(EN_ALGO, K_INST, e);
-        }
-        if ((e = plat_enc(EN_PRESET)) != 0 && ui.view != V_RHYTHM) {   /* the chord progression; idle on Rhythm */
-            int v = (int)ui.prog + (int)e;
-            ui.prog = (uint8_t)(v < 0 ? 0 : v >= NPROGS ? NPROGS - 1 : v);
-            proj.prog = ui.prog;
-            prog_recall((int)ui.prog);           /* the browsed slot's chords become the buttons' */
-            if (ui.pad >= 0 && ui.pad == (int8_t)ui.pad_sel) {         /* the button edited is the one sounding */
-                ui.root = proj.pad_root[ui.pad_sel];
-                ui.type = proj.pad_type[ui.pad_sel];
-                om_chord(ui.root, ui.type);
+        if ((e = plat_enc(EN_ALGO)) != 0 && ui.view != V_RHYTHM)       /* the instrument; idle on Rhythm */
+            turn(EN_ALGO, K_INST, e);
+        if ((e = plat_enc(EN_PRESET)) != 0) {                          /* the rhythm on its page,
+                                                                      * the chord progression elsewhere */
+            if (ui.view == V_RHYTHM) {
+                turn(EN_PRESET, P_RHYTHM, e);
+            } else {
+                int v = (int)ui.prog + (int)e;
+                ui.prog = (uint8_t)(v < 0 ? 0 : v >= NPROGS ? NPROGS - 1 : v);
+                proj.prog = ui.prog;
+                prog_recall((int)ui.prog);       /* the browsed slot's chords become the buttons' */
+                if (ui.pad >= 0 && ui.pad == (int8_t)ui.pad_sel) {     /* the button edited is the one sounding */
+                    ui.root = proj.pad_root[ui.pad_sel];
+                    ui.type = proj.pad_type[ui.pad_sel];
+                    om_chord(ui.root, ui.type);
+                }
+                mark_dirty();
             }
-            mark_dirty();
         }
         for (i = 0; i < 4; i++)
             if ((e = plat_enc(EN_K1 + (int)i)) != 0) {
@@ -641,7 +665,8 @@ static void draw_header(void)
     int msg = plat_ms() < ui.msg_until;
     uint32_t h = hash(hash(hash(2166136261u, ui.view),
                              om_playing | ui.armed << 1 | proj.hold << 2 | proj.sync << 3 | ui.dirty << 4 |
-                                 (uint32_t)msg << 5 | ui.saving << 6 | (uint32_t)ui.save_slot << 7),
+                                 (uint32_t)msg << 5 | ui.saving << 6 | (uint32_t)ui.save_slot << 7 |
+                                 (uint32_t)ui.save_ask << 14),
                       (uint32_t)proj.par[P_RHYTHM] << 8 | (uint32_t)proj.par[P_TEMPO] | (uint32_t)om_ext << 20 |
                           (uint32_t)ui.prog << 21 | (uint32_t)proj.voice << 28);
     if (msg)
@@ -791,7 +816,8 @@ static void draw_main(void)
              (uint32_t)proj.par[P_TRANSPOSE] << 8 | (uint32_t)(om_chord_level * 8.0f));
     for (s = 0; s < NPADS; s++)
         h = hash(h, proj.pad_root[s] | proj.pad_type[s] << 4);
-    h = hash(h, (uint32_t)ui.saving | (uint32_t)ui.save_slot << 8 | (uint32_t)ui.prog << 16);
+    h = hash(h, (uint32_t)ui.saving | (uint32_t)ui.save_slot << 8 | (uint32_t)ui.save_ask << 15 |
+                   (uint32_t)ui.prog << 16);
     if (ui.view == V_RHYTHM)
         h = hash(hash(h, om_playing ? om_step : 255u), (uint32_t)proj.par[P_RHYTHM]);
     if (h == ui.sig[1])
@@ -805,9 +831,9 @@ static void draw_main(void)
         uint16_t c = mix(K_TEXT, K_CHORD, (int)(om_chord_level * 16.0f));
         int32_t x = 12;
         const char *tn = OM_TYPE_NAME[ui.type];
-        name[str_len_(name) - str_len_(tn)] = 0;        /* the root, big; the type beside it */
-        x = cv_text(x, 4, &FONT_L, name, c);
-        cv_text(x + 2, 16, &FONT_B, tn, c);
+        name[str_len_(name) - str_len_(tn)] = 0;        /* the root, big and high; the type beside it */
+        x = cv_text(x, 0, &FONT_L, name, c);
+        cv_text(x + 2, 12, &FONT_B, tn, c);
         om_voicing(ui.root, ui.type, proj.par[P_TRANSPOSE], proj.par[P_OCTAVE], hp, cn, &bn);
         for (i = 0; i < OM_TYPE_NTONES[ui.type]; i++) {
             const char *n = OM_NOTE_NAME[cn[i] % 12];
@@ -817,33 +843,38 @@ static void draw_main(void)
                 notes[k++] = *n++;
         }
         notes[k] = 0;
-        cv_text(240 - 12 - text_w(&FONT_S, notes), 14, &FONT_S, notes, K_DIM);
+        cv_text(240 - 12 - text_w(&FONT_S, notes), 10, &FONT_S, notes, K_DIM);
     }
-    if (ui.prog) {                               /* the progression browsed (the PRESETS knob), small */
+    if (ui.prog) {                               /* the progression browsed, small, under the chord's name */
         char t[10];
         const char *p = "PROG ";
         int k = 0;
         while (*p)
             t[k++] = *p++;
         itoa_u((uint32_t)ui.prog + 1u, t + k);
-        cv_text(240 - 12 - text_w(&FONT_XS, t), 27, &FONT_XS, t, K_DIM);
+        cv_text(12, 33, &FONT_XS, t, K_DIM);
     }
     if (ui.view == V_RHYTHM)
-        draw_rhythm(44, 62);
+        draw_rhythm(48, 58);
     else
-        draw_strings(44, 54);
+        draw_strings(48, 50);
     draw_pads(112);
-    if (ui.saving) {                             /* the save popup: the slot, OCT- no / OCT+ yes */
+    if (ui.saving) {                             /* the save popup: the slot; picking: SAVE again saves,
+                                                  * asking: OCT- no / OCT+ yes */
         cv_round(34, 40, 172, 72, 6, K_LINE);
         cv_round(36, 42, 168, 68, 5, K_PANEL);
-        text_c(120, 46, &FONT_XS, "SAVE TO SLOT", K_DIM);
+        text_c(120, 46, &FONT_XS, ui.save_ask ? "OVERWRITE SAVED PRESET?" : "SAVE TO SLOT", K_DIM);
         {
             char t[4];
             itoa_u((uint32_t)ui.save_slot + 1u, t);
             text_c(120, 58, &FONT_L, t, K_TEXT);
         }
-        text_c(76, 98, &FONT_XS, "OCT- NO", K_DIM);
-        text_c(168, 98, &FONT_XS, "OCT+ YES", K_CHORD);
+        if (ui.save_ask) {
+            text_c(76, 98, &FONT_XS, "OCT- NO", K_DIM);
+            text_c(168, 98, &FONT_XS, "OCT+ YES", K_CHORD);
+        } else {
+            text_c(120, 98, &FONT_XS, "SAVE AGAIN TO SAVE", K_DIM);
+        }
     }
     cv_blit(0, MAIN_Y);
 }
@@ -984,7 +1015,7 @@ static void sp_screen(int all)
     sp_n = 0;
     sp_buf[0] = 0;
     if (ui.saving) {
-        sp_cat("Save popup, slot ");
+        sp_cat(ui.save_ask ? "Save popup, overwrite slot " : "Save popup, slot ");
         itoa_u((uint32_t)ui.save_slot + 1u, t);
         sp_cat(t);
         return;

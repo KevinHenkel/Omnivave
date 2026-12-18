@@ -150,3 +150,16 @@ int prog_capture(int slot)                /* the project's pads into slot 1..98,
     }
     return prog_save();
 }
+
+int prog_custom(int slot)                 /* slot 1..98: 1 if it holds chords other than the factory's
+                                           * (a slot starts as a copy of the factory, so this is the
+                                           * slot's own pattern: saving over one asks first) */
+{
+    int p;
+    if (slot < 1 || slot > NPSLOTS)
+        return 0;
+    for (p = 0; p < NPADS; p++)
+        if (pstore.root[slot - 1][p] != PAD_ROOT[p] || pstore.type[slot - 1][p] != PAD_TYPE[p])
+            return 1;
+    return 0;
+}

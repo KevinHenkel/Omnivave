@@ -94,7 +94,8 @@ wait 100
 expect padroot10 9
 expect par12 0
 expect sync 0
-# the same changes again, then SAVE (the popup: OCT+ yes): they come back after a restart
+# the same changes again, then SAVE (the popup: SAVE again saves the free slot): they come back
+# after a restart
 tap REC
 turn SELECT 2
 tap SEL
@@ -102,7 +103,9 @@ tapkey b10
 spin K1 -2
 spin K2 -2
 tap SAVE
-tap OCT+
+expect saving 1
+tap SAVE
+expect saving 0
 expect dirty 0
 reboot
 wait 100
@@ -110,14 +113,20 @@ expect padroot10 7
 expect par12 2
 expect sync 1
 shot after_reboot.png
-# Setup's Strings: Ring at first, Follow after SAVE comes back after a restart
+# Setup's Strings: Ring at first, Follow after SAVE comes back after a restart. The slot now holds
+# its own pattern, so SAVE again asks: OCT+ yes, it is overwritten
 expect strings 0
 tap GLO
 spin K4 1
 expect strings 1
 shot setup_strings.png
 tap SAVE
+expect slot 1
+tap SAVE
+expect ask 1
 tap OCT+
+expect saving 0
+expect dirty 0
 reboot
 wait 100
 expect strings 1

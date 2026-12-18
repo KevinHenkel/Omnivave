@@ -415,6 +415,8 @@ static int expect(const char *what, const char *val)
         got = ui.saving;
     else if (!strcmp(what, "slot"))
         got = ui.save_slot;
+    else if (!strcmp(what, "ask"))
+        got = ui.save_ask;
     else if (!strcmp(what, "prog"))
         got = ui.prog;
     else if (!strcmp(what, "voice"))

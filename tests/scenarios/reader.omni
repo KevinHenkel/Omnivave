@@ -23,8 +23,8 @@ spin K4 -1
 wait 300
 said Strings Ring
 # the encoders: off the rhythm page SELECT transposes, ALGORITHM cycles the instrument and PRESETS
-# browses the chord progressions; on the rhythm page SELECT and ALGORITHM are the rhythm section's own,
-# and PRESETS is idle
+# browses the chord progressions; on the rhythm page SELECT is the tempo, PRESETS the rhythm,
+# and ALGORITHM is idle
 turn SELECT 2 200
 wait 300
 said Transpose +2
@@ -43,7 +43,7 @@ said Rhythm page: Rhythm Rock 1, Tempo 116, Drums 70, Auto bass On
 turn SELECT 2 200
 wait 300
 said Tempo 118
-turn ALGO 1
+turn PRESET 1
 wait 300
 said Rhythm Rock 2
 tap FX
@@ -88,7 +88,7 @@ tap OCT-
 wait 300
 tap SAVE
 said SAVE SLOT 2
-tap OCT+
+tap SAVE
 wait 300
 said SAVED SLOT 2
 # the CHORDS page: the button pressed, then a knob on it
@@ -100,6 +100,20 @@ said Chords page, button 7: Root G, Type 7
 spin K2 1
 wait 300
 said Type major 7
+# the chords just changed, so the next SAVE puts the slot's own pattern in it; SAVE again then asks,
+# and OCT- says no
+tap SAVE
+said SAVE SLOT 2
+tap SAVE
+wait 300
+said SAVED SLOT 2
+tap SAVE
+said SAVE SLOT 2
+tap SAVE
+said OVERWRITE SAVED PRESET?
+tap OCT-
+wait 300
+said SAVE CANCELLED
 # a chord from MIDI, channel 2 (transposed +2, as the screen shows)
 midi 91 3C 64
 midi 91 40 64

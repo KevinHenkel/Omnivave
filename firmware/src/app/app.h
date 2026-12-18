@@ -45,6 +45,7 @@ void prog_load(void);                    /* 0 = loaded; else all slots hold the 
 int prog_save(void);                     /* 0 = saved and verified */
 void prog_recall(int slot);              /* slot 0..98 into proj's pads */
 int prog_capture(int slot);              /* proj's pads into slot 1..98, saved; 0 = ok */
+int prog_custom(int slot);               /* slot 1..98: 1 if it holds its own pattern (not the factory's) */
 
 void ui_init(void);
 void ui_frame(void);
