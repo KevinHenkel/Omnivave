@@ -1,8 +1,9 @@
 # chord progressions: PRESETS browses the 99 slots off the rhythm page (slot 1 is the factory
-# progression, never saved over; the screen shows 2..99 for the user's) and picks the rhythm on it;
-# SAVE pops a slot, KNOB 1 picks it, SAVE again saves (the slot and the project); a slot holding its
-# own pattern asks first (OCT+ yes, OCT- no; the OCT keys idle while picking). Off the rhythm page
-# SELECT transposes and ALGORITHM cycles the instrument; on it SELECT is the tempo, ALGORITHM idle.
+# progression, never saved over; the screen shows 2..99 for the user's), picks the rhythm on it and,
+# in the save popup, picks the slot (the function KNOB 1 had); SAVE pops a slot, SAVE again saves it
+# (the slot and the project); a slot holding its own pattern asks first (OCT+ yes, OCT- no; the OCT
+# keys idle while picking). Off the rhythm page SELECT transposes and ALGORITHM cycles the instrument;
+# on it SELECT is the tempo, ALGORITHM idle.
 wait 100
 expect prog 0
 expect voice 0
@@ -34,7 +35,7 @@ expect prog 0
 tap HOME
 wait 50
 expect voice 3
-# SAVE: the popup, KNOB 1 picks the slot, SAVE again saves the slot and the project (a free slot)
+# SAVE: the popup, PRESETS picks the slot, SAVE again saves the slot and the project (a free slot)
 tap SEL
 tapkey b1
 spin K2 2
@@ -43,7 +44,7 @@ expect dirty 1
 tap SAVE
 expect saving 1
 expect slot 1
-spin K1 4
+spin PRESET 4
 expect slot 5
 tap SAVE
 expect saving 0
@@ -88,9 +89,17 @@ expect ask 1
 tap SAVE
 expect saving 0
 expect dirty 1
-# OCT+ says yes: the slot is overwritten, and it comes back after a restart
+# OCT+ says yes: the slot is overwritten, and it comes back after a restart; turning PRESETS while
+# it asks re-picks (the question was the old slot's)
 tap SAVE
 expect saving 1
+tap SAVE
+expect ask 1
+spin PRESET 1
+expect ask 0
+expect slot 6
+spin PRESET -1
+expect slot 5
 tap SAVE
 expect ask 1
 tap OCT+
@@ -104,9 +113,9 @@ expect padtype1 3
 # the picker stops at the user slots: the screen shows 2 .. 99; another button closes the popup
 tap SAVE
 expect saving 1
-spin K1 -200
+spin PRESET -200
 expect slot 1
-spin K1 200
+spin PRESET 200
 expect slot 98
 tap OCT-
 expect saving 1

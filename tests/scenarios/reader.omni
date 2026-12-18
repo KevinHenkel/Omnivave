@@ -88,6 +88,11 @@ tap OCT-
 wait 300
 tap SAVE
 said SAVE SLOT 2
+turn PRESET 1
+wait 300
+said Slot 3
+turn PRESET -1
+wait 300
 tap SAVE
 wait 300
 said SAVED SLOT 2

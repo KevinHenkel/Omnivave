@@ -9,9 +9,10 @@
  *   HOME SEQ FX SEL GLO   the pages: PLAY, RHYTHM, SOUND, CHORDS, SETUP (EDIT steps through them)
  *   SELECT         the rhythm page's tempo; elsewhere the transpose
  *   ALGORITHM      the instrument (more sounds later); idle on the rhythm page
- *   PRESETS        the rhythm page's rhythm; elsewhere the chord progression browsed
+ *   PRESETS        the rhythm page's rhythm; elsewhere the chord progression browsed; in the save
+ *                  popup it picks the slot (the function KNOB 1 had)
  *   KNOB 1-4 the page's four values
- *   SAVE           the save popup: KNOB 1 picks the slot, SAVE again saves it; a slot holding its own
+ *   SAVE           the save popup: PRESETS picks the slot, SAVE again saves it; a slot holding its own
  *                  pattern asks first ("OVERWRITE SAVED PRESET?", OCT+ yes, OCT- no; the OCT keys idle
  *                  while picking) — it saves the progression and the project (a dot in the header shows
  *                  unsaved changes) */
@@ -57,7 +58,7 @@ static struct {
     uint8_t root, type;                /* the chord (before transpose) */
     uint8_t armed;                     /* SYNC START waiting for a chord */
     uint8_t dirty;                     /* the project changed since the last save */
-    uint8_t saving;                    /* the save popup is up: KNOB 1 picks the slot, SAVE again saves */
+    uint8_t saving;                    /* the save popup is up: PRESETS picks the slot, SAVE again saves */
     uint8_t save_ask;                  /* the popup asks first: the slot holds its own pattern (OCT+ yes, OCT- no) */
     uint8_t save_slot;                 /* the slot the popup shows (1..98 inside; the screen shows it +1) */
     uint8_t prog;                      /* the chord progression browsed (0 = the factory one) */
@@ -409,7 +410,7 @@ static void button(int b)
                 save_slot_now();
             }
         } else {
-            ui.saving = 1;                       /* the popup: KNOB 1 picks the slot, SAVE again saves */
+            ui.saving = 1;                       /* the popup: PRESETS picks the slot, SAVE again saves */
             ui.save_ask = 0;
             ui.save_slot = ui.prog >= 1 ? ui.prog : 1;
             {
@@ -581,18 +582,17 @@ static void input(void)
                 pad_up((int)i);
         }
     midi_in();
-    if (ui.saving) {                             /* the popup is up: KNOB 1 picks the slot; the dedicated
-                                                  * knobs and the page's others idle (and are drained) */
-        if ((e = plat_enc(EN_K1)) != 0) {
+    if (ui.saving) {                             /* the popup is up: PRESETS picks the slot (the function
+                                                  * KNOB 1 had); the other dedicated knobs and the page's
+                                                  * knobs idle (and are drained) */
+        if ((e = plat_enc(EN_PRESET)) != 0) {
             int v = (int)ui.save_slot + (int)e;
             ui.save_slot = (uint8_t)(v < 1 ? 1 : v > NPSLOTS ? NPSLOTS : v);
             ui.save_ask = 0;                     /* a new slot: the picker again (any question was its own) */
-            ui.touched = 0;
-            ui.touch_until = plat_ms() + 1200u;
         }
         (void)plat_enc(EN_SELECT);
         (void)plat_enc(EN_ALGO);
-        (void)plat_enc(EN_PRESET);
+        (void)plat_enc(EN_K1);
         for (i = 1; i < 4; i++)
             (void)plat_enc(EN_K1 + (int)i);
     } else {
@@ -1113,7 +1113,7 @@ static void speak(void)
         ann_say(sp_buf, 0, ANN_NOW);
         return;
     }
-    if (ui.saving && ui.save_slot != sp.slot) {       /* the popup's slot picker (KNOB 1) */
+    if (ui.saving && ui.save_slot != sp.slot) {       /* the popup's slot picker (PRESETS) */
         char t[12];
         sp.slot = (int16_t)ui.save_slot;
         sp_n = 0;
