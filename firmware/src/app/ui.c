@@ -33,20 +33,21 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
 static const uint8_t WHITE_K[OM_NSTR] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
 static const uint8_t BLACK_K[NPADS] = {1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25};
 
-/* the screen's colours: light and friendly. Cream paper, warm brown ink, one soft colour per section
- * (harp coral, chords teal, rhythm pink), each with a pale tint for the shapes at rest */
-#define K_BG RGB(250, 244, 232)
-#define K_PANEL RGB(236, 228, 212)
-#define K_LINE RGB(216, 205, 186)
-#define K_DIM RGB(150, 136, 118)
-#define K_TEXT RGB(72, 58, 48)
+/* the screen's colours: inverted, dark. Black paper, white ink for everything without a box of
+ * its own, one soft colour per section (harp coral, chords teal, rhythm pink), each with a dark
+ * tint for the shapes at rest */
+#define K_BG RGB(0, 0, 0)
+#define K_PANEL RGB(30, 30, 36)
+#define K_LINE RGB(64, 64, 72)
+#define K_DIM RGB(150, 150, 158)
+#define K_TEXT RGB(240, 240, 244)
 #define K_WHITE RGB(255, 255, 255)
 #define K_HARP RGB(242, 120, 72)
-#define K_HARP_T RGB(248, 208, 184)
+#define K_HARP_T RGB(96, 50, 34)
 #define K_CHORD RGB(38, 166, 154)
-#define K_CHORD_T RGB(196, 230, 222)
+#define K_CHORD_T RGB(24, 76, 70)
 #define K_RHY RGB(232, 88, 128)
-#define K_RHY_T RGB(246, 206, 218)
+#define K_RHY_T RGB(92, 38, 52)
 
 static struct {
     uint8_t view;
@@ -807,6 +808,33 @@ static void draw_pads(int32_t y0)
     }
 }
 
+/* two rows of chord labels (five above, six below), off the rhythm page: each box elongated so
+ * the whole name ("C dim") fits one line in the big face; a name too long for its box (the rare
+ * ones like "C#7sus4") falls back to the small face, as the old one-row labels did */
+static void draw_pads2(void)
+{
+    static const int16_t X0[2] = {6, 3}, W[2] = {44, 38}, Y[2] = {90, 116};
+    static const int8_t N[2] = {5, 6};
+    int row, i;
+    for (row = 0; row < 2; row++) {
+        int gap = row ? 1 : 2;
+        for (i = 0; i < N[row]; i++) {
+            int p = row * 5 + i;
+            char t[12];
+            int32_t x = X0[row] + i * (W[row] + gap);
+            int on = ui.pad == p, sel = ui.view == V_PADS && ui.pad_sel == p;
+            const felucca_font_t *f = &FONT_B;
+            chord_name(proj.pad_root[p], proj.pad_type[p], t);
+            if (text_w(f, t) > W[row] - 4)
+                f = &FONT_XS;
+            if (sel)
+                cv_round(x - 1, Y[row] - 1, W[row] + 2, 26, 6, K_TEXT);
+            cv_round(x, Y[row], W[row], 24, 5, on ? K_CHORD : K_CHORD_T);
+            text_c(x + W[row] / 2, Y[row] + (f == &FONT_B ? 4 : 6), f, t, on ? K_WHITE : K_TEXT);
+        }
+    }
+}
+
 static void draw_main(void)
 {
     char name[16], notes[24];
@@ -856,11 +884,13 @@ static void draw_main(void)
         itoa_u((uint32_t)ui.prog, t + k);
         cv_text(12, 33, &FONT_XS, t, K_DIM);
     }
-    if (ui.view == V_RHYTHM)
+    if (ui.view == V_RHYTHM) {
         draw_rhythm(48, 58);
-    else
-        draw_strings(48, 50);
-    draw_pads(112);
+        draw_pads(112);                           /* the rhythm page keeps the old format */
+    } else {
+        draw_strings(48, 33);                     /* a third smaller: room for the two rows below */
+        draw_pads2();
+    }
     if (ui.saving) {                             /* the save popup: the user's number; picking: SAVE
                                                   * again saves, asking: OCT- no / OCT+ yes */
         cv_round(34, 40, 172, 72, 6, K_LINE);
