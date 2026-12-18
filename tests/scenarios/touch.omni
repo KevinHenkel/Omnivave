@@ -1,27 +1,56 @@
-# the Setup 2 touch knobs and what MIDI in does with them: velocity, aftertouch and key follow, all off
-# at first, on the MIDI keyboard's channel 1. The reader says the page and each knob; key follow makes a
-# note sound the note below it too (two plucks); velocity and channel pressure ride through
+# the touch knobs and key follow: Follow is on the Setup page (knob 3, swapped with Lights), Velocity
+# and Aftertouch on Setup 2. Follow shows steps 1, 2, 3 but each sounds one white key more below (the
+# 1-below step is gone). Key follow makes a note sound the note below it too -- on the built-in keys
+# and the MIDI keyboard's channel 1. The reader says the page and each knob.
 wait 200
 listen
+# the Setup page: knob 3 is Follow now (Lights moved to Setup 2)
 tap GLO
 wait 250
+said Setup page: Tune 0
+# Follow's steps up: Off skips the 1-below step and lands on the step shown 1 (2 white keys below)
+spin K3 1
+wait 300
+said Follow 1
+spin K3 1
+wait 300
+said Follow 2
+spin K3 1
+wait 300
+said Follow 3
+# and back down: 3, 2, 1, then Off (the 1-below step is gone going down too)
+spin K3 -1
+wait 300
+said Follow 2
+spin K3 -1
+wait 300
+said Follow 1
+spin K3 -1
+wait 300
+said Follow Off
+# engage the step shown 1 (2 white keys below) for the function tests
+spin K3 2
+wait 300
+said Follow 1
+# key follow on the built-in keyboard: the white key's note and the note below it, both plucked
+expect midi_out 0
+strum 5 5
+wait 150
+expect midi_out >1
+# key follow on channel 1 too: the note and the note below it, both plucked (2 more out)
+midi 90 3C 64
+wait 150
+expect midi_out >3
+# Setup 2: Lights is here now, still on; Velocity and Aftertouch off
 tap EDIT
 wait 300
-said Setup 2 page: Velocity Off, Aftertouch Off, Key follow Off
+said Setup 2 page: Velocity Off, Aftertouch Off, Lights On
 spin K1 1
 wait 300
 said Velocity On
 spin K2 1
 wait 300
 said Aftertouch On
-spin K3 2
-wait 300
-said Key follow 2
-# key follow: the note and the note below it, both plucked
-expect midi_out 0
-midi 90 3C 64
-wait 150
-expect midi_out >1
 # velocity notes and channel pressure, with the features on: nothing dropped, nothing crashed
 midi D0 40 00
 wait 150

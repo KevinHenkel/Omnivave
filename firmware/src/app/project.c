@@ -54,7 +54,8 @@ static int project_valid(void)
         proj.velocity = 0;
     if (proj.aftertouch > 1u)
         proj.aftertouch = 0;
-    if (proj.keyfollow > 4u)
+    if (proj.keyfollow > 4u || proj.keyfollow == 1u)   /* (the 1-below step is gone: a project that had
+                                                        * it, or a corrupt one, stands off) */
         proj.keyfollow = 0;
     return 1;
 }

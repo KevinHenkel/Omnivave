@@ -20,16 +20,17 @@
 enum { V_PLAY, V_RHYTHM, V_SOUND, V_PADS, V_SETUP, V_SETUP2, NVIEWS };
 static const char *const VIEW_NAME[NVIEWS] = {"Play", "Rhythm", "Sound", "Chords", "Setup", "Setup 2"};
 /* the four knobs of each page: a parameter, or one of these. K_INST is the instrument the
- * ALGORITHM knob cycles on every page (not a page knob; the voices of om_voice.h). K_VEL, K_AT and
- * K_KF are the Setup 2 page's touch knobs (MIDI keyboard velocity, aftertouch, key follow) */
+ * ALGORITHM knob cycles on every page (not a page knob; the voices of om_voice.h). K_VEL and K_AT are
+ * the Setup 2 page's touch knobs (MIDI keyboard velocity, aftertouch); K_KF (Follow) sits on the Setup
+ * page and K_LEDS (Lights) on Setup 2 -- they swapped places */
 enum { K_PADROOT = 100, K_PADTYPE, K_LEDS, K_STRINGS, K_INST, K_VEL, K_AT, K_KF, K_NONE };
 static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_VOICE1, P_VOICE2, P_SUSTAIN, P_CHORD},
     {P_RHYTHM, P_TEMPO, P_RHYVOL, P_ABC},
     {P_REVERB, P_SPACE, P_WIDTH, P_CREV},
     {K_PADROOT, K_PADTYPE, P_TRANSPOSE, P_OCTAVE},
-    {P_TUNE, P_MIDI, K_LEDS, K_STRINGS},
-    {K_VEL, K_AT, K_KF, K_NONE},
+    {P_TUNE, P_MIDI, K_KF, K_STRINGS},
+    {K_VEL, K_AT, K_LEDS, K_NONE},
 };
 
 static const uint8_t WHITE_K[OM_NSTR] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
@@ -193,7 +194,7 @@ static const char *knob_name(int k)
            : k == K_INST    ? "Instrument"
            : k == K_VEL     ? "Velocity"
            : k == K_AT      ? "Aftertouch"
-           : k == K_KF      ? "Key follow"
+           : k == K_KF      ? "Follow"
                             : "";
 }
 static void knob_text(int k, char *b)
@@ -225,9 +226,10 @@ static void knob_text(int k, char *b)
         const char *n = v ? "On" : "Off";
         while ((*b++ = *n++))
             ;
-    } else if (k == K_KF) {                      /* key follow: off, or how many white keys below */
+    } else if (k == K_KF) {                      /* follow: off, or steps shown 1, 2, 3, each sounding one white key more below than its number
+                                                  (the 1-below step is gone) */
         if (v)
-            itoa_u((uint32_t)v, b);
+            itoa_u((uint32_t)(v - 1), b);
         else {
             const char *n = "Off";
             while ((*b++ = *n++))
@@ -274,6 +276,9 @@ static void knob_set(int k, int v)
         if (!v)
             om_atouch(0);                        /* off: let the last pressure go, the strings ring full */
     } else if (k == K_KF) {
+        if (v == 1)                              /* the 1-below step is gone: up from Off lands on 2,
+                                                  * down from 2 lands on Off */
+            v = knob_get(k) < 1 ? 2 : 0;
         proj.keyfollow = (uint8_t)v;
     }
     mark_dirty();
@@ -526,6 +531,7 @@ static void kb_update(void)
  * key's note presses its chord button until its note off (a foot controller changes the chords) */
 #define MIDI_KEY0 53
 static uint32_t midi_keys;                       /* the keys channel 3 holds down */
+static void kf_ghost(int n);                     /* key follow's ghost note (defined after white_below) */
 static void midi_key(uint32_t n, int down)
 {
     int k = (int)n - MIDI_KEY0, i;
@@ -537,8 +543,10 @@ static void midi_key(uint32_t n, int down)
         return;                                  /* a second note on, or an off for a key not held */
     midi_keys ^= m;
     for (i = 0; i < OM_NSTR; i++)
-        if (WHITE_K[i] == k && down)
+        if (WHITE_K[i] == k && down) {
             om_strum(i);
+            kf_ghost((int)om_str_note[i]);       /* the note below sounds with it (key follow) */
+        }
     for (i = 0; i < NPADS; i++)
         if (BLACK_K[i] == k) {
             if (down)
@@ -562,6 +570,25 @@ static int white_below(int n, int k)
         }
     }
     return m;
+}
+
+/* key follow: with it on, the string nearest the note that many white keys below n sounds too. The
+ * built-in keys and the channel 3 keys strum with it (channel 1's MIDI notes do their own, with velocity) */
+static void kf_ghost(int n)
+{
+    int t, s, b2 = 0, d2 = 999;
+    if (!proj.keyfollow)
+        return;
+    t = white_below(n, proj.keyfollow);
+    for (s = 0; s < OM_NSTR; s++) {
+        int d = om_str_note[s] - t;
+        d = d < 0 ? -d : d;
+        if (d < d2) {
+            d2 = d;
+            b2 = s;
+        }
+    }
+    om_strum(b2);
 }
 
 /* MIDI in (USB and the TRS jack): channel 1 notes pluck the nearest string, channel 2 notes pick the
@@ -638,8 +665,10 @@ static void input(void)
     ch = keys ^ ui.keys;
     ui.keys = keys;
     for (i = 0; i < OM_NSTR; i++)              /* strings first: a strum is the fastest thing here */
-        if ((ch & keys) >> WHITE_K[i] & 1u)
+        if ((ch & keys) >> WHITE_K[i] & 1u) {
             om_strum((int)i);
+            kf_ghost((int)om_str_note[i]);       /* the note below sounds with it (key follow) */
+        }
     for (i = 0; i < NPADS; i++)
         if (ch >> BLACK_K[i] & 1u) {
             if (keys >> BLACK_K[i] & 1u)
@@ -1281,6 +1310,8 @@ static void speak_dump(void)
                     continue;
                 knob_range(k, &lo, &hi);
                 for (x = lo; x <= hi; x++) {
+                    if (k == K_KF && x == 1)
+                        continue;                /* the 1-below step is gone: the dump skips it */
                     if (k < P_NPARAMS)
                         proj.par[k] = (int16_t)x;
                     else if (k == K_PADROOT)
