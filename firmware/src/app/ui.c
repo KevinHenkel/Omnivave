@@ -60,8 +60,9 @@ static struct {
     uint8_t dirty;                     /* the project changed since the last save */
     uint8_t saving;                    /* the save popup is up: PRESETS picks the slot, SAVE again saves */
     uint8_t save_ask;                  /* the popup asks first: the slot holds its own pattern (OCT+ yes, OCT- no) */
-    uint8_t save_slot;                 /* the slot the popup shows (1..98 inside; the screen shows it +1) */
-    uint8_t prog;                      /* the chord progression browsed (0 = the factory one) */
+    uint8_t save_slot;                 /* the slot the popup shows (1..98 inside; screen and reader
+                                        * call it by its user number, the same) */
+    uint8_t prog;                      /* the chord progression browsed (0 = the factory default one) */
     char msg[2][24];
     uint32_t msg_until;
     int8_t touched;                    /* the knob turned last (0..3), shown bright for a moment */
@@ -328,8 +329,8 @@ static void save_slot_now(void)                 /* the popup's slot, saved: its 
     proj.prog = ui.prog;
     if (prog_capture((int)ui.save_slot) == 0 && project_save() == 0) {
         ui.dirty = 0;
-        t[0] = 'S'; t[1] = 'L'; t[2] = 'O'; t[3] = 'T'; t[4] = ' ';
-        itoa_u((uint32_t)ui.save_slot + 1u, t + 5);
+        t[0] = 'U'; t[1] = 'S'; t[2] = 'E'; t[3] = 'R'; t[4] = ' ';
+        itoa_u((uint32_t)ui.save_slot, t + 5);
         say("SAVED", t);
     } else {
         warn("NOT SAVED", "FLASH ERROR");
@@ -415,8 +416,8 @@ static void button(int b)
             ui.save_slot = ui.prog >= 1 ? ui.prog : 1;
             {
                 char t[12];
-                t[0] = 'S'; t[1] = 'L'; t[2] = 'O'; t[3] = 'T'; t[4] = ' ';
-                itoa_u((uint32_t)ui.save_slot + 1u, t + 5);
+                t[0] = 'U'; t[1] = 'S'; t[2] = 'E'; t[3] = 'R'; t[4] = ' ';
+                itoa_u((uint32_t)ui.save_slot, t + 5);
                 say("SAVE", t);
             }
         }
@@ -845,13 +846,14 @@ static void draw_main(void)
         notes[k] = 0;
         cv_text(240 - 12 - text_w(&FONT_S, notes), 10, &FONT_S, notes, K_DIM);
     }
-    if (ui.prog) {                               /* the progression browsed, small, under the chord's name */
+    if (ui.prog) {                               /* the user's progression browsed, small, under the
+                                                  * chord's name: user 1 after the factory default */
         char t[10];
-        const char *p = "PROG ";
+        const char *p = "USER ";
         int k = 0;
         while (*p)
             t[k++] = *p++;
-        itoa_u((uint32_t)ui.prog + 1u, t + k);
+        itoa_u((uint32_t)ui.prog, t + k);
         cv_text(12, 33, &FONT_XS, t, K_DIM);
     }
     if (ui.view == V_RHYTHM)
@@ -859,14 +861,14 @@ static void draw_main(void)
     else
         draw_strings(48, 50);
     draw_pads(112);
-    if (ui.saving) {                             /* the save popup: the slot; picking: SAVE again saves,
-                                                  * asking: OCT- no / OCT+ yes */
+    if (ui.saving) {                             /* the save popup: the user's number; picking: SAVE
+                                                  * again saves, asking: OCT- no / OCT+ yes */
         cv_round(34, 40, 172, 72, 6, K_LINE);
         cv_round(36, 42, 168, 68, 5, K_PANEL);
-        text_c(120, 46, &FONT_XS, ui.save_ask ? "OVERWRITE SAVED PRESET?" : "SAVE TO SLOT", K_DIM);
+        text_c(120, 46, &FONT_XS, ui.save_ask ? "OVERWRITE SAVED PRESET?" : "SAVE TO USER", K_DIM);
         {
             char t[4];
-            itoa_u((uint32_t)ui.save_slot + 1u, t);
+            itoa_u((uint32_t)ui.save_slot, t);
             text_c(120, 58, &FONT_L, t, K_TEXT);
         }
         if (ui.save_ask) {
@@ -1015,8 +1017,8 @@ static void sp_screen(int all)
     sp_n = 0;
     sp_buf[0] = 0;
     if (ui.saving) {
-        sp_cat(ui.save_ask ? "Save popup, overwrite slot " : "Save popup, slot ");
-        itoa_u((uint32_t)ui.save_slot + 1u, t);
+        sp_cat(ui.save_ask ? "Save popup, overwrite user " : "Save popup, user ");
+        itoa_u((uint32_t)ui.save_slot, t);
         sp_cat(t);
         return;
     }
@@ -1107,9 +1109,13 @@ static void speak(void)
         sp.prog = ui.prog;
         sp_snap();                                    /* the buttons' new chords: not said as knob turns */
         sp_n = 0;
-        sp_cat("Progression ");
-        itoa_u((uint32_t)ui.prog + 1u, t);
-        sp_cat(t);
+        if (ui.prog) {
+            sp_cat("User ");
+            itoa_u((uint32_t)ui.prog, t);
+            sp_cat(t);
+        } else {
+            sp_cat("Default progression");            /* the factory's: the first slot, never saved over */
+        }
         ann_say(sp_buf, 0, ANN_NOW);
         return;
     }
@@ -1117,8 +1123,8 @@ static void speak(void)
         char t[12];
         sp.slot = (int16_t)ui.save_slot;
         sp_n = 0;
-        sp_cat("Slot ");
-        itoa_u((uint32_t)ui.save_slot + 1u, t);
+        sp_cat("User ");
+        itoa_u((uint32_t)ui.save_slot, t);
         sp_cat(t);
         ann_say(sp_buf, 0, ANN_NOW);
         return;

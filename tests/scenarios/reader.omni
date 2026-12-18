@@ -33,10 +33,10 @@ wait 300
 said Instrument 2
 turn PRESET 1
 wait 300
-said Progression 2
+said User 1
 turn PRESET -1
 wait 300
-said Progression 1
+said Default progression
 tap SEQ
 wait 300
 said Rhythm page: Rhythm Rock 1, Tempo 116, Drums 70, Auto bass On
@@ -87,15 +87,15 @@ said OCTAVE +1
 tap OCT-
 wait 300
 tap SAVE
-said SAVE SLOT 2
+said SAVE USER 1
 turn PRESET 1
 wait 300
-said Slot 3
+said User 2
 turn PRESET -1
 wait 300
 tap SAVE
 wait 300
-said SAVED SLOT 2
+said SAVED USER 1
 # the CHORDS page: the button pressed, then a knob on it
 tap SEL
 key b6 down
@@ -108,12 +108,12 @@ said Type major 7
 # the chords just changed, so the next SAVE puts the slot's own pattern in it; SAVE again then asks,
 # and OCT- says no
 tap SAVE
-said SAVE SLOT 2
+said SAVE USER 1
 tap SAVE
 wait 300
-said SAVED SLOT 2
+said SAVED USER 1
 tap SAVE
-said SAVE SLOT 2
+said SAVE USER 1
 tap SAVE
 said OVERWRITE SAVED PRESET?
 tap OCT-
