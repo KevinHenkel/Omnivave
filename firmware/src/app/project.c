@@ -44,7 +44,8 @@ static int project_valid(void)
             return 0;
     if (proj.strings > 1u)                       /* (a project from before Strings has 0 here: Ring) */
         proj.strings = 0;
-    if (proj.voice > 11u)                        /* (a project from before the instrument knob: 0) */
+    if (proj.voice >= OM_NVOICE)                 /* (a project from before the instrument knob, or one
+                                                  * that cycled past the voices that now exist: Harp) */
         proj.voice = 0;
     if (proj.prog >= NPROGS)
         proj.prog = 0;
@@ -70,6 +71,7 @@ void project_apply(void)
     for (i = 0; i < P_NPARAMS; i++)
         om_set(i, proj.par[i]);
     om_strings(proj.strings);
+    om_voice(proj.voice);
 }
 
 /* ------------------------------------------------------- progressions --- */

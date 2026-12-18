@@ -22,15 +22,15 @@ said Strings Follow
 spin K4 -1
 wait 300
 said Strings Ring
-# the encoders: off the rhythm page SELECT transposes, ALGORITHM cycles the instrument and PRESETS
-# browses the chord progressions; on the rhythm page SELECT is the tempo, PRESETS the rhythm,
-# and ALGORITHM is idle
+# the encoders: SELECT transposes off the rhythm page and is the tempo on it, PRESETS browses the
+# chord progressions off the rhythm page and is the rhythm on it, ALGORITHM cycles the instrument
+# on every page
 turn SELECT 2 200
 wait 300
 said Transpose +2
 turn ALGO 1
 wait 300
-said Instrument 2
+said Instrument Banjo
 turn PRESET 1
 wait 300
 said User 1

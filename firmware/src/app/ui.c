@@ -8,7 +8,7 @@
  *   REC            SYNC START          ARP   CHORD HOLD          OCT- / OCT+   the plate's octave
  *   HOME SEQ FX SEL GLO   the pages: PLAY, RHYTHM, SOUND, CHORDS, SETUP (EDIT steps through them)
  *   SELECT         the rhythm page's tempo; elsewhere the transpose
- *   ALGORITHM      the instrument (more sounds later); idle on the rhythm page
+ *   ALGORITHM      the instrument (Harp, Banjo, RMI, DX RMI, Xyla), on every page
  *   PRESETS        the rhythm page's rhythm; elsewhere the chord progression browsed; in the save
  *                  popup it picks the slot (the function KNOB 1 had)
  *   KNOB 1-4 the page's four values
@@ -20,7 +20,7 @@
 enum { V_PLAY, V_RHYTHM, V_SOUND, V_PADS, V_SETUP, NVIEWS };
 static const char *const VIEW_NAME[NVIEWS] = {"Play", "Rhythm", "Sound", "Chords", "Setup"};
 /* the four knobs of each page: a parameter, or one of these. K_INST is the instrument the
- * ALGORITHM knob cycles outside the rhythm page (not a page knob; more sounds later) */
+ * ALGORITHM knob cycles on every page (not a page knob; the voices of om_voice.h) */
 enum { K_PADROOT = 100, K_PADTYPE, K_LEDS, K_STRINGS, K_INST, K_NONE };
 static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_VOICE1, P_VOICE2, P_SUSTAIN, P_CHORD},
@@ -170,7 +170,7 @@ static void knob_range(int k, int *lo, int *hi)
     } else {
         *lo = 0;
         *hi = k == K_PADROOT ? 11 : k == K_PADTYPE ? CH_NTYPES - 1 : k == K_LEDS ? 2 : k == K_STRINGS ? 1
-                                                                                                         : k == K_INST ? 11
+                                                                                                         : k == K_INST ? OM_NVOICE - 1
                                                                                                                        : 0;
     }
 }
@@ -206,8 +206,10 @@ static void knob_text(int k, char *b)
         const char *n = v ? "Follow" : "Ring";
         while ((*b++ = *n++))
             ;
-    } else if (k == K_INST) {                    /* the instrument, numbered from 1 (more sounds later) */
-        itoa_u((uint32_t)v + 1u, b);
+    } else if (k == K_INST) {                    /* the instrument: its name (the voices of om_voice.h) */
+        const char *n = OM_VOICE_NAME[v < OM_NVOICE ? v : 0];
+        while ((*b++ = *n++))
+            ;
     } else {
         b[0] = 0;
     }
@@ -241,6 +243,7 @@ static void knob_set(int k, int v)
         om_strings(v);
     } else if (k == K_INST) {
         proj.voice = (uint8_t)v;
+        om_voice(v);
     }
     mark_dirty();
 }
@@ -601,7 +604,7 @@ static void input(void)
         if ((e = plat_enc(EN_SELECT)) != 0)      /* the rhythm section's own knob on its page,
                                                   * the transpose elsewhere (as PRESETS was) */
             turn(EN_SELECT, ui.view == V_RHYTHM ? P_TEMPO : P_TRANSPOSE, e);
-        if ((e = plat_enc(EN_ALGO)) != 0 && ui.view != V_RHYTHM)       /* the instrument; idle on Rhythm */
+        if ((e = plat_enc(EN_ALGO)) != 0)                              /* the instrument, on every page */
             turn(EN_ALGO, K_INST, e);
         if ((e = plat_enc(EN_PRESET)) != 0) {                          /* the rhythm on its page,
                                                                       * the chord progression elsewhere */
@@ -724,18 +727,26 @@ static void draw_header(void)
             cv_text(x + 5, 7, &FONT_XS, "SYNC", K_RHY);
             x += w + 4;
         }
-        if (proj.voice && x < 96) {              /* the instrument the ALGORITHM knob cycles (room left:
-                                                  * HOLD and SYNC come first) */
-            char t[10];
+        if (proj.voice) {                        /* the instrument the ALGORITHM knob cycles, by name
+                                                  * (HOLD and SYNC come first; it skips when the room
+                                                  * is gone: the tempo and rhythm come from the right) */
+            char t[16];
             const char *p = "INST ";
             int k = 0;
             while (*p)
                 t[k++] = *p++;
-            itoa_u((uint32_t)proj.voice + 1u, t + k);
+            {
+                const char *n = OM_VOICE_NAME[proj.voice < OM_NVOICE ? proj.voice : 0];
+                while (*n)
+                    t[k++] = *n++;
+            }
+            t[k] = 0;
             int32_t w = text_w(&FONT_XS, t) + 10;
-            cv_round(x, 6, w, 16, 6, K_CHORD_T);
-            cv_text(x + 5, 7, &FONT_XS, t, K_CHORD);
-            x += w + 4;
+            if (x + w <= 136) {
+                cv_round(x, 6, w, 16, 6, K_CHORD_T);
+                cv_text(x + 5, 7, &FONT_XS, t, K_CHORD);
+                x += w + 4;
+            }
         }
         if (ui.dirty)
             cv_round(x, 12, 5, 5, 2, K_DIM);
@@ -808,29 +819,31 @@ static void draw_pads(int32_t y0)
     }
 }
 
-/* two rows of chord labels (five above, six below), off the rhythm page: each box elongated so
- * the whole name ("C dim") fits one line in the big face; a name too long for its box (the rare
- * ones like "C#7sus4") falls back to the small face, as the old one-row labels did */
-static void draw_pads2(void)
+/* one row of chord labels, off the rhythm page, as before but much taller: the whole name stands
+ * up in the box, one letter a line ("Csus4" top to bottom), the lines as close as they fit; the
+ * strings above are smaller to make the room */
+static void draw_pads_tall(int32_t y0, int32_t h)
 {
-    static const int16_t X0[2] = {6, 3}, W[2] = {44, 38}, Y[2] = {90, 116};
-    static const int8_t N[2] = {5, 6};
-    int row, i;
-    for (row = 0; row < 2; row++) {
-        int gap = row ? 1 : 2;
-        for (i = 0; i < N[row]; i++) {
-            int p = row * 5 + i;
-            char t[12];
-            int32_t x = X0[row] + i * (W[row] + gap);
-            int on = ui.pad == p, sel = ui.view == V_PADS && ui.pad_sel == p;
-            const felucca_font_t *f = &FONT_B;
-            chord_name(proj.pad_root[p], proj.pad_type[p], t);
-            if (text_w(f, t) > W[row] - 4)
-                f = &FONT_XS;
-            if (sel)
-                cv_round(x - 1, Y[row] - 1, W[row] + 2, 26, 6, K_TEXT);
-            cv_round(x, Y[row], W[row], 24, 5, on ? K_CHORD : K_CHORD_T);
-            text_c(x + W[row] / 2, Y[row] + (f == &FONT_B ? 4 : 6), f, t, on ? K_WHITE : K_TEXT);
+    int p;
+    for (p = 0; p < NPADS; p++) {
+        char t[12];
+        int32_t x = 4 + p * 20 + ((p >= 3) + (p >= 5) + (p >= 8) + (p >= 10)) * 3;   /* grouped as the keys are */
+        int on = ui.pad == p, sel = ui.view == V_PADS && ui.pad_sel == p;
+        int n, pitch, i;
+        if (sel)
+            cv_round(x - 1, y0 - 1, 20, h + 2, 6, K_TEXT);
+        cv_round(x, y0, 18, h, 5, on ? K_CHORD : K_CHORD_T);
+        chord_name(proj.pad_root[p], proj.pad_type[p], t);
+        n = str_len_(t);
+        pitch = (h - 6) / n;                     /* the name's letters, as close as the box takes */
+        if (pitch > 12)
+            pitch = 12;
+        {
+            int32_t y = y0 + (h - ((n - 1) * pitch + 12)) / 2;
+            for (i = 0; i < n; i++) {
+                char c[2] = {t[i], 0};
+                text_c(x + 9, y + i * pitch, &FONT_XS, c, on ? K_WHITE : K_TEXT);
+            }
         }
     }
 }
@@ -888,8 +901,8 @@ static void draw_main(void)
         draw_rhythm(48, 58);
         draw_pads(112);                           /* the rhythm page keeps the old format */
     } else {
-        draw_strings(48, 33);                     /* a third smaller: room for the two rows below */
-        draw_pads2();
+        draw_strings(46, 20);                     /* smaller: room for the tall labels below */
+        draw_pads_tall(75, 64);
     }
     if (ui.saving) {                             /* the save popup: the user's number; picking: SAVE
                                                   * again saves, asking: OCT- no / OCT+ yes */

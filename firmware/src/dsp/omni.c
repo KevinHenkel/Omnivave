@@ -6,6 +6,7 @@
 #include "fastmath.h"
 #include "om_data.h"
 #include "om_drums.h"
+#include "om_voice.h"
 
 #ifdef OM_HOST
 #define OM_POOL
@@ -110,6 +111,29 @@ void om_param_text(int i, int v, char *b)
     itoa_s(v, b);
 }
 
+/* ---- the instruments (om_voice.h): voice 0 the harp's own waves and shimmer; the imported ones a
+ * single-cycle wave each, or (Xyla) a one-shot sample played from its start at each pluck, at the
+ * note's pitch. The ALGORITHM knob cycles them (om_voice / proj.voice). */
+const char *const OM_VOICE_NAME[OM_NVOICE] = {"Harp", "Banjo", "RMI", "DX RMI", "Xyla"};
+
+typedef struct {
+    const float *wave;             /* the single-cycle table (100 positions) a wave voice plays */
+    const float *base, *mod;       /* voice 0's shimmer pair: x1 = base + mod*m; 0: x1 is the wave */
+    float shimmer;                 /* the tremolo's depth (voice 0 full; the imported waves: none) */
+    const int16_t *sample;         /* a one-shot sample voice, played at the note's pitch from its start */
+    uint32_t slen;
+    int sref;                      /* the sample's recorded note (MIDI) */
+} om_voice_t;
+
+static const om_voice_t VOICES[OM_NVOICE] = {
+    {OM_WAVE_HARP, OM_WAVE_HARP_BASE, OM_WAVE_HARP_MOD, 1.0f, 0, 0, 0},
+    {OM_WAVE_BANJO, 0, 0, 0.0f, 0, 0, 0},
+    {OM_WAVE_RMI, 0, 0, 0.0f, 0, 0, 0},
+    {OM_WAVE_DXRMI, 0, 0, 0.0f, 0, 0, 0},
+    {0, 0, 0, 0.0f, OM_SAMPLE_XYLA, (uint32_t)(sizeof OM_SAMPLE_XYLA / sizeof OM_SAMPLE_XYLA[0]),
+     OM_SAMPLE_XYLA_REF},
+};
+
 /* ------------------------------------------------------------- voicing --- */
 static int fold(int pc, int lo) { return lo + (((pc - lo) % 12) + 12) % 12; }
 
@@ -130,7 +154,7 @@ void om_voicing(int root, int type, int transpose, int octave, uint8_t harp[OM_N
 }
 
 /* ------------------------------------------------------------ commands --- */
-enum { C_SET, C_CHORD, C_GATE, C_STRUM, C_PLAY, C_PANIC, C_CLOCK, C_STRINGS };
+enum { C_SET, C_CHORD, C_GATE, C_STRUM, C_PLAY, C_PANIC, C_CLOCK, C_STRINGS, C_VOICE };
 #define QN 64u
 static uint32_t q[QN];
 static volatile uint32_t q_w, q_r;
@@ -151,6 +175,7 @@ void om_play(int on) { post(C_PLAY, on, 0); }
 void om_panic(void) { post(C_PANIC, 0, 0); }
 void om_clock(int msg) { post(C_CLOCK, msg, 0); }
 void om_strings(int on) { post(C_STRINGS, on, 0); }
+void om_voice(int v) { post(C_VOICE, v, 0); }
 
 /* -------------------------------------------------------------- state --- */
 volatile float om_str_level[OM_NSTR];
@@ -167,6 +192,7 @@ static int root, type;
 static uint8_t harp_n[OM_NSTR], chord_n[OM_NCHORD], bass_n;
 static uint8_t follow;                            /* om_strings(): strings still ringing follow a chord change */
 static int gate;
+static uint8_t voice;                             /* om_voice(): the instrument the strings play */
 
 static float sin3[360];                       /* Chordian's shimmer shape: |sin|^0.6 */
 static float shim_ph, shim_rate;
@@ -233,6 +259,8 @@ static void strum(int s)
     v->on = 1;
     str_note(v, n);
     v->v = 1.0f;
+    if (VOICES[voice].sample)
+        v->pos = 0.0f;                            /* a one-shot: each pluck plays it from its start */
     {   /* the shimmer: less on the higher strings; each string its own phase (Chordian's offsets) */
         int i = s * 12 / 15;
         v->modamt = 1.0f - (float)i / 17.0f;
@@ -552,6 +580,7 @@ void om_init(void)
     root = 0;
     type = CH_MAJ;
     follow = 0;
+    voice = 0;
     for (i = 0; i < P_NPARAMS; i++)
         apply(i, PARAMS[i].def);
     retune();
@@ -634,6 +663,14 @@ static void drain(void)
         case C_STRINGS:
             follow = (uint8_t)(a != 0);
             break;
+        case C_VOICE: {
+            int i;
+            voice = (uint8_t)(a < OM_NVOICE ? a : 0);
+            for (i = 0; i < OM_NSTR; i++)         /* a string's position means different things per voice
+                                                   * (a sample's frames, a wave's phase): start them over */
+                str[i].pos = 0.0f;
+            break;
+        }
         case C_CLOCK:
             om_ext = 1;                             /* a clock message: someone else leads */
             ext_age = 0;
@@ -662,6 +699,7 @@ static float mixl[BLK], mixr[BLK], send[BLK];
 
 static void render_strings(uint32_t n)
 {
+    const om_voice_t *V = &VOICES[voice];
     const float g1 = v1 * (1.0f - 0.5f * v2) * 1.2f,
                 g2 = v2 * (1.0f - 0.5f * v1) * 0.85f * 1.2f;
     int s;
@@ -674,16 +712,59 @@ static void render_strings(uint32_t n)
             om_str_level[s] = 0.0f;
             continue;
         }
+        if (V->sample) {                          /* the one-shot: its own decay is the sound; the
+                                                   * envelope only gates it (Sustain cuts it short) */
+            const int16_t *smp = V->sample;
+            const uint32_t slen = V->slen;
+            const float rate = tunefac * fm_exp2f((float)(v->note - V->sref) * (1.0f / 12.0f)),
+                        lvl = (g1 + g2) * 0.5f;
+            for (j = 0; j < n; j++) {
+                float o;
+                if (pos >= (float)slen - 1.0f) {  /* played out: the string ends */
+                    v->on = 0;
+                    midi(0x80, v->note, 0);
+                    e = 0.0f;
+                    break;
+                }
+                g += 0.05f * (e - g);
+                {
+                    int i = (int)pos;
+                    float f = pos - (float)i, a = (float)smp[i],
+                          b = (float)smp[i + 1 < (int)slen ? i + 1 : (int)slen - 1];
+                    o = (a + (b - a) * f) * (1.0f / 32768.0f) * g * lvl;
+                    if (pos > (float)slen - 64.0f)        /* the tail fades, so the end is clean */
+                        o *= ((float)slen - pos) * (1.0f / 64.0f);
+                }
+                mixl[j] += o * gl;
+                mixr[j] += o * gr;
+                send[j] += o * rsend;
+                pos += rate;
+                e -= sus_rate * (0.34f + 8.5f * e * e * e);
+                if (e <= 0.0f) {
+                    e = 0.0f;
+                    if (g < 1e-4f) {
+                        v->on = 0;
+                        midi(0x80, v->note, 0);
+                        break;
+                    }
+                }
+            }
+            v->pos = pos;
+            v->g = g;
+            v->v = e;
+            om_str_level[s] = v->on ? e : 0.0f;
+            continue;
+        }
         for (j = 0; j < n; j++) {
             float x1, x2, o;
             if (!(j & 15u)) {                       /* every 16 samples: the filter and the shimmer */
                 float c96 = (0.15f + 0.85f * e) * v->k;
                 int ph = (int)shim_ph + v->shim_off;
                 c = 1.0f - fm_exp2f(2.1768707f * fm_log2f(1.0f - c96));   /* 96 kHz coefficient at 44.1 */
-                m = (0.61f + 0.61f * sin3[ph % 360]) * v->modamt;
+                m = V->shimmer * (0.61f + 0.61f * sin3[ph % 360]) * v->modamt;
             }
-            x1 = wave(OM_WAVE_HARP_BASE, pos) + wave(OM_WAVE_HARP_MOD, pos) * m;
-            x2 = wave(OM_WAVE_HARP, pos);
+            x2 = wave(V->wave, pos);
+            x1 = V->base ? wave(V->base, pos) + wave(V->mod, pos) * m : x2;
             y1 += c * (x1 - y1);
             y2 += c * (x2 - y2);
             g += 0.05f * (e - g);

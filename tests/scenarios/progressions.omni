@@ -2,8 +2,8 @@
 # progression, never saved over; the screen shows user 1..98 for the user's), picks the rhythm on it and,
 # in the save popup, picks the slot (the function KNOB 1 had); SAVE pops a slot, SAVE again saves it
 # (the slot and the project); a slot holding its own pattern asks first (OCT+ yes, OCT- no; the OCT
-# keys idle while picking). Off the rhythm page SELECT transposes and ALGORITHM cycles the instrument;
-# on it SELECT is the tempo, ALGORITHM idle.
+# keys idle while picking). SELECT transposes off the rhythm page and is the tempo on it; ALGORITHM
+# cycles the instrument on every page.
 wait 100
 expect prog 0
 expect voice 0
@@ -22,19 +22,20 @@ expect prog 4
 expect padtype1 0
 spin PRESET -4
 expect prog 0
-# on the rhythm page: SELECT is the tempo, PRESETS the rhythm; ALGORITHM is idle
+# on the rhythm page: SELECT is the tempo, PRESETS the rhythm; ALGORITHM cycles the instrument too
 tap SEQ
 wait 50
 spin SELECT 2
 expect par5 118
 spin ALGO 2
+expect voice 4
 expect par4 0
 spin PRESET 3
 expect par4 3
 expect prog 0
 tap HOME
 wait 50
-expect voice 3
+expect voice 4
 # SAVE: the popup, PRESETS picks the slot, SAVE again saves the slot and the project (a free slot)
 tap SEL
 tapkey b1

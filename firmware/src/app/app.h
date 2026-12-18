@@ -25,7 +25,7 @@ typedef struct {
     uint8_t leds;                        /* lights: 0 off, 1 keys and the buttons' glow, 2 keys only */
     uint8_t strings;                     /* on a chord change, strings still ringing: 0 Ring (keep their notes),
                                           * 1 Follow (go on at the new chord's) */
-    uint8_t voice;                       /* the instrument the ALGORITHM knob cycles (more sounds later) */
+    uint8_t voice;                       /* the instrument the ALGORITHM knob cycles (omni.h OM_NVOICE) */
     uint8_t prog;                        /* the chord progression browsed (0 = the factory one) */
     uint8_t rsv[10];                     /* room to grow: an older, shorter project loads (zeros here) */
 } project_t;
