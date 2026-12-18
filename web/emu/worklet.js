@@ -54,6 +54,8 @@ class Omni extends AudioWorkletProcessor {
       this.ex.web_keys(m.mask >>> 0);
     } else if (m.type === "enc") {
       this.ex.web_enc(m.role, m.n | 0);
+    } else if (m.type === "midi") {
+      this.ex.web_midi(m.st >>> 0, m.d1 >>> 0, m.d2 >>> 0);
     } else if (m.type === "master") {
       this.ex.web_master(m.value | 0);
     } else if (m.type === "sysex") {                  // a screen reader's frame: the bytes between F0 and F7

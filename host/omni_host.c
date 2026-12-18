@@ -97,6 +97,7 @@ int plat_midi_in(uint32_t *pkt)
     *pkt = min_q[mi_r++ % MQ];
     return 1;
 }
+void midi_in_push(uint32_t pkt) { min_q[mi_w++ % MQ] = pkt; }   /* MIDI in from outside: the emulator's Web MIDI */
 void plat_midi_out(uint32_t pkt)
 {
     midi_out_count++;
@@ -569,7 +570,7 @@ int main(int argc, char **argv)
         else if (!strcmp(cmd, "midi")) {
             uint32_t s = (uint32_t)strtoul(a, 0, 16), d1 = (uint32_t)strtoul(b, 0, 16), d2 = (uint32_t)strtoul(c, 0, 16);
             uint32_t cin = s >= 0xF0 ? 0x0F : s >> 4;
-            min_q[mi_w++ % MQ] = cin | s << 8 | d1 << 16 | d2 << 24;
+            midi_in_push(cin | s << 8 | d1 << 16 | d2 << 24);
         } else if (!strcmp(cmd, "wav")) {
             snprintf(out, sizeof out, "%s/%s", dir, a);
             wav_open(out);

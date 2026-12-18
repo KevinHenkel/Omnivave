@@ -646,6 +646,22 @@ function saveStore(store) {
   } catch { /* storage unavailable: this session only */ }
 }
 
+// ---------------------------------------------------------------- a MIDI keyboard into the FM-1's jack
+function midiOn() {
+  if (!navigator.requestMIDIAccess) return;                    // no Web MIDI in this browser: the panel's own keys still play
+  navigator.requestMIDIAccess().then((access) => {
+    const hook = () => {
+      for (const input of access.inputs.values())
+        input.onmidimessage = (e) => {
+          const d = e.data;
+          if (d.length >= 3) send({ type: "midi", st: d[0], d1: d[1], d2: d[2] });
+        };
+    };
+    hook();
+    access.onstatechange = hook;                               // a keyboard plugged in later gets heard too
+  }, () => { /* turned away, or no keyboards: nothing to do */ });
+}
+
 // ---------------------------------------------------------------- switching on
 const status = $("status"), cpu = $("cpu");
 function showAlert(t) { $("alert").textContent = t; }
@@ -685,6 +701,7 @@ async function switchOn() {
     status.textContent = ac.sampleRate === 44100 ? "On." : `On (the browser runs audio at ${ac.sampleRate} Hz).`;
     syncButtons(); syncKeys();
     readerOn();
+    midiOn();
     knobs.MASTER.hit.focus();                  // the switch is gone: on to the panel
   } catch (err) {
     node = null;

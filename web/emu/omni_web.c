@@ -64,6 +64,14 @@ __attribute__((used, visibility("default"))) void web_said_clear(void) { said_n 
 __attribute__((used, visibility("default"))) uint8_t *web_sysex_buf(void) { return sx_in; }
 __attribute__((used, visibility("default"))) void web_sysex(uint32_t n) { ann_frame(sx_in, n > sizeof sx_in ? sizeof sx_in : n, now_ms); }
 
+/* a MIDI message from the page's keyboard (Web MIDI), as the device's jack would get it: the velocity,
+ * pressure and key follow of the Setup 2 page ride on these */
+__attribute__((used, visibility("default"))) void web_midi(uint32_t st, uint32_t d1, uint32_t d2)
+{
+    uint32_t cin = st >= 0xF0u ? 0x0Fu : st >> 4;
+    midi_in_push(cin | st << 8 | d1 << 16 | d2 << 24);
+}
+
 __attribute__((used, visibility("default"))) void web_boot(void) { boot(); }
 __attribute__((used, visibility("default"))) void web_buttons(uint32_t m) { held_btn = m; }
 __attribute__((used, visibility("default"))) void web_keys(uint32_t m) { held_keys = m; }
