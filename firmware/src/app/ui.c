@@ -17,17 +17,19 @@
  *                  while picking) — it saves the progression and the project (a dot in the header shows
  *                  unsaved changes) */
 
-enum { V_PLAY, V_RHYTHM, V_SOUND, V_PADS, V_SETUP, NVIEWS };
-static const char *const VIEW_NAME[NVIEWS] = {"Play", "Rhythm", "Sound", "Chords", "Setup"};
+enum { V_PLAY, V_RHYTHM, V_SOUND, V_PADS, V_SETUP, V_SETUP2, NVIEWS };
+static const char *const VIEW_NAME[NVIEWS] = {"Play", "Rhythm", "Sound", "Chords", "Setup", "Setup 2"};
 /* the four knobs of each page: a parameter, or one of these. K_INST is the instrument the
- * ALGORITHM knob cycles on every page (not a page knob; the voices of om_voice.h) */
-enum { K_PADROOT = 100, K_PADTYPE, K_LEDS, K_STRINGS, K_INST, K_NONE };
+ * ALGORITHM knob cycles on every page (not a page knob; the voices of om_voice.h). K_VEL, K_AT and
+ * K_KF are the Setup 2 page's touch knobs (MIDI keyboard velocity, aftertouch, key follow) */
+enum { K_PADROOT = 100, K_PADTYPE, K_LEDS, K_STRINGS, K_INST, K_VEL, K_AT, K_KF, K_NONE };
 static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_VOICE1, P_VOICE2, P_SUSTAIN, P_CHORD},
     {P_RHYTHM, P_TEMPO, P_RHYVOL, P_ABC},
     {P_REVERB, P_SPACE, P_WIDTH, P_CREV},
     {K_PADROOT, K_PADTYPE, P_TRANSPOSE, P_OCTAVE},
     {P_TUNE, P_MIDI, K_LEDS, K_STRINGS},
+    {K_VEL, K_AT, K_KF, K_NONE},
 };
 
 static const uint8_t WHITE_K[OM_NSTR] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
@@ -160,6 +162,12 @@ static int knob_get(int k)
         return proj.strings;
     if (k == K_INST)
         return proj.voice;
+    if (k == K_VEL)
+        return proj.velocity;
+    if (k == K_AT)
+        return proj.aftertouch;
+    if (k == K_KF)
+        return proj.keyfollow;
     return 0;
 }
 static void knob_range(int k, int *lo, int *hi)
@@ -170,7 +178,7 @@ static void knob_range(int k, int *lo, int *hi)
     } else {
         *lo = 0;
         *hi = k == K_PADROOT ? 11 : k == K_PADTYPE ? CH_NTYPES - 1 : k == K_LEDS ? 2 : k == K_STRINGS ? 1
-                                                                                                         : k == K_INST ? OM_NVOICE - 1
+                                                                                                         : k == K_INST ? OM_NVOICE - 1 : k == K_VEL ? 1 : k == K_AT ? 1 : k == K_KF ? 4
                                                                                                                        : 0;
     }
 }
@@ -183,6 +191,9 @@ static const char *knob_name(int k)
            : k == K_LEDS    ? "Lights"
            : k == K_STRINGS ? "Strings"
            : k == K_INST    ? "Instrument"
+           : k == K_VEL     ? "Velocity"
+           : k == K_AT      ? "Aftertouch"
+           : k == K_KF      ? "Key follow"
                             : "";
 }
 static void knob_text(int k, char *b)
@@ -210,6 +221,18 @@ static void knob_text(int k, char *b)
         const char *n = OM_VOICE_NAME[v < OM_NVOICE ? v : 0];
         while ((*b++ = *n++))
             ;
+    } else if (k == K_VEL || k == K_AT) {        /* touch sensitivity: on or off */
+        const char *n = v ? "On" : "Off";
+        while ((*b++ = *n++))
+            ;
+    } else if (k == K_KF) {                      /* key follow: off, or how many white keys below */
+        if (v)
+            itoa_u((uint32_t)v, b);
+        else {
+            const char *n = "Off";
+            while ((*b++ = *n++))
+                ;
+        }
     } else {
         b[0] = 0;
     }
@@ -244,6 +267,14 @@ static void knob_set(int k, int v)
     } else if (k == K_INST) {
         proj.voice = (uint8_t)v;
         om_voice(v);
+    } else if (k == K_VEL) {
+        proj.velocity = (uint8_t)v;
+    } else if (k == K_AT) {
+        proj.aftertouch = (uint8_t)v;
+        if (!v)
+            om_atouch(0);                        /* off: let the last pressure go, the strings ring full */
+    } else if (k == K_KF) {
+        proj.keyfollow = (uint8_t)v;
     }
     mark_dirty();
 }
@@ -517,6 +548,22 @@ static void midi_key(uint32_t n, int down)
         }
 }
 
+/* the note k white keys below n, counting the diatonic whites (C D E F G A B) down from n; clamped at
+ * 0, so a low note's ghost stays on the keyboard (key follow) */
+static int white_below(int n, int k)
+{
+    int m = n, cnt = 0;
+    while (cnt < k && m > 0) {
+        m--;
+        switch (m % 12) {
+        case 0: case 2: case 4: case 5: case 7: case 9: case 11:
+            cnt++;
+            break;
+        }
+    }
+    return m;
+}
+
 /* MIDI in (USB and the TRS jack): channel 1 notes pluck the nearest string, channel 2 notes pick the
  * chord, channel 3 notes are the FM-1's keys, clock and start / stop drive the rhythm */
 static void midi_in(void)
@@ -543,13 +590,27 @@ static void midi_in(void)
                     best = s;
                 }
             }
-            om_strum(best);
+            om_strum_v(best, proj.velocity ? (int)v : 127);
+            if (proj.keyfollow) {                 /* the note that many white keys below sounds with it */
+                int t = white_below((int)n, proj.keyfollow), b2 = 0, d2 = 999;
+                for (s = 0; s < OM_NSTR; s++) {
+                    int d = om_str_note[s] - t;
+                    d = d < 0 ? -d : d;
+                    if (d < d2) {
+                        d2 = d;
+                        b2 = s;
+                    }
+                }
+                om_strum_v(b2, proj.velocity ? (int)v : 127);
+            }
         } else if (st == 0x91u || st == 0x81u) {
             if (st == 0x91u && v)
                 kb_held[n >> 5] |= 1u << (n & 31u);
             else
                 kb_held[n >> 5] &= ~(1u << (n & 31u));
             chords = 1;
+        } else if ((st & 0xF0u) == 0xD0u && proj.aftertouch) {
+            om_atouch((int)n);                    /* channel pressure: n is the pressure (data 1) */
         }
     }
     if (chords)
@@ -974,7 +1035,7 @@ static void draw_knobs(void)
 static void leds(void)
 {
     uint32_t b = 0, k = 0, i;
-    static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_SEQ, B_FX, B_SEL, B_GLO};
+    static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_SEQ, B_FX, B_SEL, B_GLO, B_GLO};
     b |= 1u << VIEW_BTN[ui.view];
     if (om_playing)
         b |= (om_step & 3u) < 2u ? 1u << B_PLAY : 0u;
@@ -1000,8 +1061,8 @@ static void leds(void)
  * with its knobs; a knob's value as it turns; the chord a button (or MIDI) plays; play and stop; what a
  * button did (say). WHERE (the reader asks, or it has just started listening) is everything on the screen.
  * Nothing is built while no reader listens. */
-#define SP_NV (P_NPARAMS + 5)                  /* the values watched: the parameters, the button's root and type, lights,
-                                                * strings, the instrument */
+#define SP_NV (P_NPARAMS + 8)                  /* the values watched: the parameters, the button's root and type, lights,
+                                                * strings, the instrument, and the three touch knobs */
 static struct {
     uint32_t ctx;                              /* the page, hashed: a change is said */
     int32_t chord;                             /* the chord said last: button | root | type, -1 none */
@@ -1228,6 +1289,14 @@ static void speak_dump(void)
                         proj.pad_type[0] = (uint8_t)x;
                     else if (k == K_LEDS)
                         proj.leds = (uint8_t)x;
+                    else if (k == K_INST)
+                        proj.voice = (uint8_t)x;
+                    else if (k == K_VEL)
+                        proj.velocity = (uint8_t)x;
+                    else if (k == K_AT)
+                        proj.aftertouch = (uint8_t)x;
+                    else if (k == K_KF)
+                        proj.keyfollow = (uint8_t)x;
                     else
                         proj.strings = (uint8_t)x;
                     sp_n = 0;

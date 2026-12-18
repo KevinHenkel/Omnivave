@@ -49,6 +49,13 @@ static int project_valid(void)
         proj.voice = 0;
     if (proj.prog >= NPROGS)
         proj.prog = 0;
+    if (proj.velocity > 1u)                /* (a project from before the touch knobs, or a corrupt one:
+                                            * all three stand off) */
+        proj.velocity = 0;
+    if (proj.aftertouch > 1u)
+        proj.aftertouch = 0;
+    if (proj.keyfollow > 4u)
+        proj.keyfollow = 0;
     return 1;
 }
 

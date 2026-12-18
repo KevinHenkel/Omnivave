@@ -1,0 +1,33 @@
+# the Setup 2 touch knobs and what MIDI in does with them: velocity, aftertouch and key follow, all off
+# at first, on the MIDI keyboard's channel 1. The reader says the page and each knob; key follow makes a
+# note sound the note below it too (two plucks); velocity and channel pressure ride through
+wait 200
+listen
+tap GLO
+wait 250
+tap EDIT
+wait 300
+said Setup 2 page: Velocity Off, Aftertouch Off, Key follow Off
+spin K1 1
+wait 300
+said Velocity On
+spin K2 1
+wait 300
+said Aftertouch On
+spin K3 2
+wait 300
+said Key follow 2
+# key follow: the note and the note below it, both plucked
+expect midi_out 0
+midi 90 3C 64
+wait 150
+expect midi_out >1
+# velocity notes and channel pressure, with the features on: nothing dropped, nothing crashed
+midi D0 40 00
+wait 150
+midi 90 40 30
+wait 150
+midi D0 00 00
+midi 80 3C 00
+midi 80 40 00
+wait 200

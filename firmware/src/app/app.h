@@ -27,7 +27,10 @@ typedef struct {
                                           * 1 Follow (go on at the new chord's) */
     uint8_t voice;                       /* the instrument the ALGORITHM knob cycles (omni.h OM_NVOICE) */
     uint8_t prog;                        /* the chord progression browsed (0 = the factory one) */
-    uint8_t rsv[10];                     /* room to grow: an older, shorter project loads (zeros here) */
+    uint8_t velocity;                    /* MIDI note-on velocity scales the pluck (MIDI keyboard) */
+    uint8_t aftertouch;                  /* MIDI channel pressure lowers the ringing strings' volume */
+    uint8_t keyfollow;                   /* each played note also sounds this many white keys below (0 off) */
+    uint8_t rsv[7];                      /* room to grow: an older, shorter project loads (zeros here) */
 } project_t;
 
 extern project_t proj;

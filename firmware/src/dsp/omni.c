@@ -154,7 +154,7 @@ void om_voicing(int root, int type, int transpose, int octave, uint8_t harp[OM_N
 }
 
 /* ------------------------------------------------------------ commands --- */
-enum { C_SET, C_CHORD, C_GATE, C_STRUM, C_PLAY, C_PANIC, C_CLOCK, C_STRINGS, C_VOICE };
+enum { C_SET, C_CHORD, C_GATE, C_STRUM, C_PLAY, C_PANIC, C_CLOCK, C_STRINGS, C_VOICE, C_ATOUCH };
 #define QN 64u
 static uint32_t q[QN];
 static volatile uint32_t q_w, q_r;
@@ -170,7 +170,9 @@ static void post(uint32_t c, int a, int b)
 void om_set(int p, int v) { post(C_SET, p, v); }
 void om_chord(int root, int type) { post(C_CHORD, root, type); }
 void om_gate(int on) { post(C_GATE, on, 0); }
-void om_strum(int s) { post(C_STRUM, s, 0); }
+void om_strum(int s) { om_strum_v(s, 127); }
+void om_strum_v(int s, int vel) { post(C_STRUM, s, vel); }
+void om_atouch(int p) { post(C_ATOUCH, p, 0); }
 void om_play(int on) { post(C_PLAY, on, 0); }
 void om_panic(void) { post(C_PANIC, 0, 0); }
 void om_clock(int msg) { post(C_CLOCK, msg, 0); }
@@ -193,6 +195,7 @@ static uint8_t harp_n[OM_NSTR], chord_n[OM_NCHORD], bass_n;
 static uint8_t follow;                            /* om_strings(): strings still ringing follow a chord change */
 static int gate;
 static uint8_t voice;                             /* om_voice(): the instrument the strings play */
+static uint8_t at_p;                              /* om_atouch(): channel pressure; the harder, the softer */
 
 static float sin3[360];                       /* Chordian's shimmer shape: |sin|^0.6 */
 static float shim_ph, shim_rate;
@@ -243,7 +246,7 @@ static void str_note(str_t *v, int n)
     v->k = fm_powf(base, 2.85f);
 }
 
-static void strum(int s)
+static void strum(int s, int vel)
 {
     str_t *v = &str[s];
     int n = harp_n[s];
@@ -258,7 +261,8 @@ static void strum(int s)
     }
     v->on = 1;
     str_note(v, n);
-    v->v = 1.0f;
+    v->v = 0.06f + 0.94f * fm_powf((float)vel * (1.0f / 127.0f), 1.5f); /* velocity: the harder struck,
+                                                * the louder the pluck (127 is full) */
     if (VOICES[voice].sample)
         v->pos = 0.0f;                            /* a one-shot: each pluck plays it from its start */
     {   /* the shimmer: less on the higher strings; each string its own phase (Chordian's offsets) */
@@ -581,6 +585,7 @@ void om_init(void)
     type = CH_MAJ;
     follow = 0;
     voice = 0;
+    at_p = 0;
     for (i = 0; i < P_NPARAMS; i++)
         apply(i, PARAMS[i].def);
     retune();
@@ -652,7 +657,7 @@ static void drain(void)
             break;
         case C_STRUM:
             if (a < OM_NSTR)
-                strum(a);
+                strum(a, b);
             break;
         case C_PLAY:
             if (a && !om_playing)
@@ -662,6 +667,9 @@ static void drain(void)
             break;
         case C_STRINGS:
             follow = (uint8_t)(a != 0);
+            break;
+        case C_ATOUCH:
+            at_p = (uint8_t)(a < 128 ? a : 127);
             break;
         case C_VOICE: {
             int i;
@@ -700,8 +708,10 @@ static float mixl[BLK], mixr[BLK], send[BLK];
 static void render_strings(uint32_t n)
 {
     const om_voice_t *V = &VOICES[voice];
-    const float g1 = v1 * (1.0f - 0.5f * v2) * 1.2f,
-                g2 = v2 * (1.0f - 0.5f * v1) * 0.85f * 1.2f;
+    const float ag = 1.0f - 0.85f * ((float)at_p * (1.0f / 127.0f)), /* aftertouch: the harder pressed,
+                        * the softer the strings that ring */
+                g1 = v1 * (1.0f - 0.5f * v2) * 1.2f * ag,
+                g2 = v2 * (1.0f - 0.5f * v1) * 0.85f * 1.2f * ag;
     int s;
     for (s = 0; s < OM_NSTR; s++) {
         str_t *v = &str[s];

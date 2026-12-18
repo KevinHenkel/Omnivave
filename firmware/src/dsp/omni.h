@@ -75,6 +75,9 @@ void om_voice(int v);                           /* the instrument the strings pl
 void om_chord(int root, int type);             /* the chord the harp, chord and bass play from now on */
 void om_gate(int on);                          /* a chord pad held (1) / released (0): the chord section */
 void om_strum(int string);                     /* pluck string 0..15 */
+void om_strum_v(int string, int vel);          /* ... at a MIDI velocity (0..127; 127 is full) */
+void om_atouch(int p);                         /* MIDI channel pressure (0..127): the harder pressed, the
+                                                * softer the strings that ring */
 void om_play(int on);                          /* the rhythm: start (from its first step) / stop */
 void om_panic(void);                           /* everything quiet, now */
 void om_strings(int follow);                   /* on a chord change, strings still ringing keep their notes (0,
