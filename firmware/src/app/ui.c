@@ -36,10 +36,10 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
 static const uint8_t WHITE_K[OM_NSTR] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
 static const uint8_t BLACK_K[NPADS] = {1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25};
 
-/* the screen's colours: inverted, dark. Black paper, white ink for everything without a box of
- * its own, one soft colour per section (harp coral, chords teal, rhythm pink), each with a dark
- * tint for the shapes at rest */
-#define K_BG RGB(0, 0, 0)
+/* the screen's colours: inverted, dark. Navy paper (#202b3d), white ink for everything without a
+ * box of its own, one soft colour per section (harp coral, chords teal, rhythm pink), each with a
+ * dark tint for the shapes at rest; the chord labels stand as dark piano keys (K_KEY) on a white bed */
+#define K_BG RGB(32, 43, 61)
 #define K_PANEL RGB(30, 30, 36)
 #define K_LINE RGB(64, 64, 72)
 #define K_DIM RGB(150, 150, 158)
@@ -51,6 +51,8 @@ static const uint8_t BLACK_K[NPADS] = {1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25};
 #define K_CHORD_T RGB(24, 76, 70)
 #define K_RHY RGB(232, 88, 128)
 #define K_RHY_T RGB(92, 38, 52)
+#define K_KEY RGB(44, 58, 78)                  /* a chord label: a dark piano key over the navy */
+#define K_KEY_E RGB(62, 78, 100)               /* its lit edge */
 
 static struct {
     uint8_t view;
@@ -819,17 +821,19 @@ static void draw_header(void)
         }
         if (proj.voice) {                        /* the instrument the ALGORITHM knob cycles, by name
                                                   * (HOLD and SYNC come first; it skips when the room
-                                                  * is gone: the tempo and rhythm come from the right) */
+                                                  * is gone: the tempo and rhythm come from the right);
+                                                  * an outlined teal chip on the navy */
             char t[16];
             int k = 0;
             const char *n = OM_VOICE_NAME[proj.voice < OM_NVOICE ? proj.voice : 0];
             while (*n)
                 t[k++] = *n++;
             t[k] = 0;
-            int32_t w = text_w(&FONT_XS, t) + 10;
+            int32_t w = text_w(&FONT_XS, t) + 12;
             if (x + w <= 136) {
-                cv_round(x, 6, w, 16, 6, RGB(25, 28, 33));
-                cv_text(x + 5, 7, &FONT_XS, t, RGB(33, 166, 156));
+                cv_round(x, 6, w, 16, 7, K_CHORD);            /* the teal outline */
+                cv_round(x + 1, 7, w - 2, 14, 6, K_BG);       /* the navy inside */
+                cv_text(x + 6, 7, &FONT_XS, t, K_CHORD);
                 x += w + 4;
             }
         }
@@ -894,43 +898,43 @@ static void draw_pads(int32_t y0)
     for (p = 0; p < NPADS; p++) {
         char t[12];
         int32_t x = 14 + p * 18 + ((p >= 3) + (p >= 5) + (p >= 8) + (p >= 10)) * 4;   /* grouped 3-2-3-2-1, as the keys are */
-        int on = ui.pad == p, sel = ui.view == V_PADS && ui.pad_sel == p;
+        int on = ui.pad == p, sel = ui.view == V_PADS && ui.pad_sel == p, hot = on || sel;
         if (sel)
-            cv_round(x - 2, y0 - 2, 20, 32, 6, K_CHORD);
-        cv_round(x, y0, 16, 28, 3, K_LINE);                  /* the fine line that defines the key */
-        cv_round(x + 1, y0 + 1, 14, 26, 2, on ? K_CHORD : K_WHITE);
+            cv_round(x - 2, y0 - 2, 20, 32, 6, K_CHORD);       /* the key being edited: a teal ring */
+        cv_round(x, y0, 16, 28, 3, hot ? K_CHORD : K_KEY_E);   /* the key's lit edge */
+        cv_round(x + 1, y0 + 1, 14, 26, 2, on ? K_CHORD : (hot ? K_CHORD_T : K_KEY));
         chord_name(proj.pad_root[p], 0, t);
-        text_c(x + 8, y0 + 1, &FONT_XS, t, on ? K_WHITE : K_BG);
-        text_c(x + 8, y0 + 13, &FONT_XS, proj.pad_type[p] ? OM_TYPE_NAME[proj.pad_type[p]] : "", on ? K_WHITE : K_LINE);
+        text_c(x + 8, y0 + 1, &FONT_XS, t, on ? K_WHITE : K_TEXT);
+        text_c(x + 8, y0 + 13, &FONT_XS, proj.pad_type[p] ? OM_TYPE_NAME[proj.pad_type[p]] : "", on ? K_WHITE : K_DIM);
     }
 }
 
-/* one row of chord labels, off the rhythm page, much taller: each stands as a white piano key (a
- * fine line defines it), grouped 3-2-3-2-1; the whole name stands up in the key, one letter a line
- * ("Csus4" top to bottom), the lines as close as they fit; the strings above are smaller to make
- * the room */
+/* one row of chord labels, off the rhythm page, much taller: each stands as a dark piano key over a
+ * white bed, grouped 3-2-3-2-1; the whole name stands up in the key, one letter a line ("Csus4" top
+ * to bottom), the lines as close as they fit; the strings above are smaller to make the room */
 static void draw_pads_tall(int32_t y0, int32_t h)
 {
-    int p;
+    int bed = 12, keyH = h - bed, p;           /* the white-key bed the dark keys stand on */
+    cv_rect(14, y0 + keyH, 212, bed, K_WHITE);
     for (p = 0; p < NPADS; p++) {
         char t[12];
         int32_t x = 14 + p * 18 + ((p >= 3) + (p >= 5) + (p >= 8) + (p >= 10)) * 4;   /* grouped 3-2-3-2-1, as the keys are */
-        int on = ui.pad == p, sel = ui.view == V_PADS && ui.pad_sel == p;
+        int on = ui.pad == p, sel = ui.view == V_PADS && ui.pad_sel == p, hot = on || sel;
         int n, pitch, i;
         if (sel)
-            cv_round(x - 2, y0 - 2, 20, h + 4, 6, K_CHORD);
-        cv_round(x, y0, 16, h, 3, K_LINE);                   /* the fine line that defines the key */
-        cv_round(x + 1, y0 + 1, 14, h - 2, 2, on ? K_CHORD : K_WHITE);
+            cv_round(x - 2, y0 - 2, 20, keyH + 2, 5, K_CHORD);       /* the key being edited: a teal ring */
+        cv_round(x, y0, 16, keyH, 3, hot ? K_CHORD : K_KEY_E);       /* the key's lit edge */
+        cv_round(x + 1, y0 + 1, 14, keyH - 2, 2, on ? K_CHORD : (hot ? K_CHORD_T : K_KEY));
         chord_name(proj.pad_root[p], proj.pad_type[p], t);
         n = str_len_(t);
-        pitch = (h - 6) / n;                     /* the name's letters, as close as the key takes */
+        pitch = (keyH - 6) / n;                    /* the name's letters, as close as the key takes */
         if (pitch > 12)
             pitch = 12;
         {
-            int32_t y = y0 + (h - ((n - 1) * pitch + 12)) / 2;
+            int32_t y = y0 + (keyH - ((n - 1) * pitch + 12)) / 2;
             for (i = 0; i < n; i++) {
                 char c[2] = {t[i], 0};
-                text_c(x + 8, y + i * pitch, &FONT_XS, c, on ? K_WHITE : K_BG);
+                text_c(x + 8, y + i * pitch, &FONT_XS, c, on ? K_WHITE : K_TEXT);
             }
         }
     }
@@ -1362,6 +1366,19 @@ static void speak_dump(void)
     ui.pad_sel = keep_sel;
 }
 #endif
+
+/* the boot splash: OMNIVAVE fills the screen, OMNI over VAVE, in the chord teal, on the navy */
+static void ui_splash(void)
+{
+    lcd_fill(0, 0, 240, 240, K_BG);
+    cv_begin(240, 120, K_BG);
+    cv_text_scaled((240 - text_w(&FONT_L, "OMNI") * 3) / 2, 12, &FONT_L, "OMNI", K_CHORD, 3);
+    cv_blit(0, 0);
+    cv_begin(240, 120, K_BG);
+    cv_text_scaled((240 - text_w(&FONT_L, "VAVE") * 3) / 2, 12, &FONT_L, "VAVE", K_CHORD, 3);
+    cv_blit(0, 120);
+    lcd_sync();
+}
 
 void ui_init(void)
 {

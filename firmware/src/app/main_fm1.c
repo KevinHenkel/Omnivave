@@ -230,16 +230,7 @@ static void safe_main(void)
 
 static void splash(void)
 {
-    lcd_fill(0, 0, 240, 240, RGB(0, 0, 0));
-    cv_begin(240, 64, RGB(0, 0, 0));
-    {
-        int32_t w = text_w(&FONT_L, "FoMni");
-        cv_text((240 - w) / 2, 0, &FONT_L, "FoMni", RGB(242, 120, 72));
-        w = text_w(&FONT_S, "A chord harp for the FM-1");
-        cv_text((240 - w) / 2, 42, &FONT_S, "A chord harp for the FM-1", RGB(150, 150, 158));
-    }
-    cv_blit(0, 92);
-    lcd_sync();
+    ui_splash();                             /* OMNIVAVE, OMNI over VAVE, filling the screen */
 }
 
 static void fm1_main(void)
