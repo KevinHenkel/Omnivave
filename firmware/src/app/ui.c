@@ -821,20 +821,15 @@ static void draw_header(void)
                                                   * (HOLD and SYNC come first; it skips when the room
                                                   * is gone: the tempo and rhythm come from the right) */
             char t[16];
-            const char *p = "INST ";
             int k = 0;
-            while (*p)
-                t[k++] = *p++;
-            {
-                const char *n = OM_VOICE_NAME[proj.voice < OM_NVOICE ? proj.voice : 0];
-                while (*n)
-                    t[k++] = *n++;
-            }
+            const char *n = OM_VOICE_NAME[proj.voice < OM_NVOICE ? proj.voice : 0];
+            while (*n)
+                t[k++] = *n++;
             t[k] = 0;
             int32_t w = text_w(&FONT_XS, t) + 10;
             if (x + w <= 136) {
-                cv_round(x, 6, w, 16, 6, K_CHORD_T);
-                cv_text(x + 5, 7, &FONT_XS, t, K_CHORD);
+                cv_round(x, 6, w, 16, 6, RGB(25, 28, 33));
+                cv_text(x + 5, 7, &FONT_XS, t, RGB(33, 166, 156));
                 x += w + 4;
             }
         }
@@ -898,41 +893,44 @@ static void draw_pads(int32_t y0)
     int p;
     for (p = 0; p < NPADS; p++) {
         char t[12];
-        int32_t x = 4 + p * 20 + ((p >= 3) + (p >= 5) + (p >= 8) + (p >= 10)) * 3;   /* grouped as the keys are */
+        int32_t x = 14 + p * 18 + ((p >= 3) + (p >= 5) + (p >= 8) + (p >= 10)) * 4;   /* grouped 3-2-3-2-1, as the keys are */
         int on = ui.pad == p, sel = ui.view == V_PADS && ui.pad_sel == p;
         if (sel)
-            cv_round(x - 1, y0 - 1, 20, 30, 6, K_TEXT);
-        cv_round(x, y0, 18, 28, 5, on ? K_CHORD : K_CHORD_T);
+            cv_round(x - 2, y0 - 2, 20, 32, 6, K_CHORD);
+        cv_round(x, y0, 16, 28, 3, K_LINE);                  /* the fine line that defines the key */
+        cv_round(x + 1, y0 + 1, 14, 26, 2, on ? K_CHORD : K_WHITE);
         chord_name(proj.pad_root[p], 0, t);
-        text_c(x + 9, y0 + 1, &FONT_XS, t, on ? K_WHITE : K_TEXT);
-        text_c(x + 9, y0 + 13, &FONT_XS, proj.pad_type[p] ? OM_TYPE_NAME[proj.pad_type[p]] : "", on ? K_WHITE : K_CHORD);
+        text_c(x + 8, y0 + 1, &FONT_XS, t, on ? K_WHITE : K_BG);
+        text_c(x + 8, y0 + 13, &FONT_XS, proj.pad_type[p] ? OM_TYPE_NAME[proj.pad_type[p]] : "", on ? K_WHITE : K_LINE);
     }
 }
 
-/* one row of chord labels, off the rhythm page, as before but much taller: the whole name stands
- * up in the box, one letter a line ("Csus4" top to bottom), the lines as close as they fit; the
- * strings above are smaller to make the room */
+/* one row of chord labels, off the rhythm page, much taller: each stands as a white piano key (a
+ * fine line defines it), grouped 3-2-3-2-1; the whole name stands up in the key, one letter a line
+ * ("Csus4" top to bottom), the lines as close as they fit; the strings above are smaller to make
+ * the room */
 static void draw_pads_tall(int32_t y0, int32_t h)
 {
     int p;
     for (p = 0; p < NPADS; p++) {
         char t[12];
-        int32_t x = 4 + p * 20 + ((p >= 3) + (p >= 5) + (p >= 8) + (p >= 10)) * 3;   /* grouped as the keys are */
+        int32_t x = 14 + p * 18 + ((p >= 3) + (p >= 5) + (p >= 8) + (p >= 10)) * 4;   /* grouped 3-2-3-2-1, as the keys are */
         int on = ui.pad == p, sel = ui.view == V_PADS && ui.pad_sel == p;
         int n, pitch, i;
         if (sel)
-            cv_round(x - 1, y0 - 1, 20, h + 2, 6, K_TEXT);
-        cv_round(x, y0, 18, h, 5, on ? K_CHORD : K_CHORD_T);
+            cv_round(x - 2, y0 - 2, 20, h + 4, 6, K_CHORD);
+        cv_round(x, y0, 16, h, 3, K_LINE);                   /* the fine line that defines the key */
+        cv_round(x + 1, y0 + 1, 14, h - 2, 2, on ? K_CHORD : K_WHITE);
         chord_name(proj.pad_root[p], proj.pad_type[p], t);
         n = str_len_(t);
-        pitch = (h - 6) / n;                     /* the name's letters, as close as the box takes */
+        pitch = (h - 6) / n;                     /* the name's letters, as close as the key takes */
         if (pitch > 12)
             pitch = 12;
         {
             int32_t y = y0 + (h - ((n - 1) * pitch + 12)) / 2;
             for (i = 0; i < n; i++) {
                 char c[2] = {t[i], 0};
-                text_c(x + 9, y + i * pitch, &FONT_XS, c, on ? K_WHITE : K_TEXT);
+                text_c(x + 8, y + i * pitch, &FONT_XS, c, on ? K_WHITE : K_BG);
             }
         }
     }

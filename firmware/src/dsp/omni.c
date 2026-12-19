@@ -477,7 +477,7 @@ static void apply(int p, int v)
     case P_CHORD: cvol = (float)v * 0.01f; break;
     case P_RHYVOL: rvol = (float)v * 0.01f; break;
     case P_REVERB: dly_mix = (float)v * 0.01f; break;      /* Mix: the wet amount */
-    case P_CREV: dly_fb = (float)v * 0.008f; break;        /* Repeats: capped at 0.8, never oscillates */
+    case P_CREV: dly_fb = (float)v * 0.0095f; break;        /* Repeats: capped at 0.95, never oscillates */
     case P_SPACE:                                          /* Time: 10..500 ms */
         dly_t = (int)((10.0f + (float)v * 4.9f) * (OM_SR / 1000.0f));
         break;

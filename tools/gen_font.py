@@ -27,7 +27,7 @@ FONTSETS = {
                  ("S", "ter-u16n.bdf", 16, 1, True, 32, 126),
                  ("B", "ter-u16b.bdf", 16, 1, True, 32, 126),
                  ("M", "ter-u24b.bdf", 24, 1, True, 32, 95),
-                 ("L", "ter-u32b.bdf", 32, 1, True, 32, 95)],
+                 ("L", "ter-u32b.bdf", 32, 1, True, 32, 126)],
     "barlow": [("XS", "BarlowSemiCondensed-SemiBold.ttf", 12, 1, False, 32, 126),
                ("S", "BarlowSemiCondensed-Medium.ttf", 15, 1, False, 32, 126),
                ("B", "BarlowSemiCondensed-Bold.ttf", 15, 1, False, 32, 126),
