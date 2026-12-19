@@ -63,7 +63,7 @@ const int8_t OM_TYPE_TONES[CH_NTYPES][OM_NCHORD] = {
 static const om_param_t PARAMS[P_NPARAMS] = {
     {"Voice 1", 0, 100, 80}, {"Voice 2", 0, 100, 45}, {"Sustain", 0, 100, 50}, {"Chord", 0, 100, 60},
     {"Rhythm", 0, OM_NRHYTHM - 1, 0}, {"Tempo", 60, 240, 116}, {"Drums", 0, 100, 70}, {"Auto bass", 0, 1, 1},
-    {"Reverb", 0, 100, 30}, {"Space", 0, 100, 55}, {"Tune", -50, 50, 0}, {"Chord rev", 0, 100, 25},
+    {"Mix", 0, 100, 30}, {"Time", 0, 100, 55}, {"Tune", -50, 50, 0}, {"Repeats", 0, 100, 25},
     {"Transpose", -6, 6, 0}, {"Octave", -1, 1, 0}, {"Width", 0, 100, 60}, {"MIDI out", 0, 1, 1},
 };
 
@@ -118,8 +118,8 @@ const char *const OM_VOICE_NAME[OM_NVOICE] = {"Harp", "Banjo", "RMI", "DX RMI", 
 
 typedef struct {
     const float *wave;             /* the single-cycle table (100 positions) a wave voice plays */
-    const float *base, *mod;       /* voice 0's shimmer pair: x1 = base + mod*m; 0: x1 is the wave */
-    float shimmer;                 /* the tremolo's depth (voice 0 full; the imported waves: none) */
+    const float *base, *mod;       /* voice 0's shimmer pair: x1 = base + mod*m; 0: x1 is the wave, tremoloed by m */
+    float shimmer;                 /* the tremolo's depth (the harp and the imported waves: full; Xyla's one-shot: none) */
     const int16_t *sample;         /* a one-shot sample voice, played at the note's pitch from its start */
     uint32_t slen;
     int sref;                      /* the sample's recorded note (MIDI) */
@@ -127,9 +127,9 @@ typedef struct {
 
 static const om_voice_t VOICES[OM_NVOICE] = {
     {OM_WAVE_HARP, OM_WAVE_HARP_BASE, OM_WAVE_HARP_MOD, 1.0f, 0, 0, 0},
-    {OM_WAVE_BANJO, 0, 0, 0.0f, 0, 0, 0},
-    {OM_WAVE_RMI, 0, 0, 0.0f, 0, 0, 0},
-    {OM_WAVE_DXRMI, 0, 0, 0.0f, 0, 0, 0},
+    {OM_WAVE_BANJO, 0, 0, 1.0f, 0, 0, 0},
+    {OM_WAVE_RMI, 0, 0, 1.0f, 0, 0, 0},
+    {OM_WAVE_DXRMI, 0, 0, 1.0f, 0, 0, 0},
     {0, 0, 0, 0.0f, OM_SAMPLE_XYLA, (uint32_t)(sizeof OM_SAMPLE_XYLA / sizeof OM_SAMPLE_XYLA[0]),
      OM_SAMPLE_XYLA_REF},
 };
@@ -188,7 +188,7 @@ volatile uint8_t om_drum_hit;
 volatile uint8_t om_ext;
 
 static int16_t par[P_NPARAMS];
-static float tunefac = 1.0f, v1, v2, cvol, rvol, rsend, csend, sus_rate;
+static float tunefac = 1.0f, v1, v2, cvol, rvol, sus_rate;
 static float pan_l[OM_NSTR], pan_r[OM_NSTR];
 static int root, type;
 static uint8_t harp_n[OM_NSTR], chord_n[OM_NCHORD], bass_n;
@@ -411,101 +411,53 @@ static void do_step(void)
     }
 }
 
-/* ---- reverb: Dattorro's plate (J. Dattorro, "Effect Design, Part 1", JAES 1997): a predelay, four
- * input diffusers, then a figure-eight tank of two halves, each a modulated allpass, a delay, a damping
- * lowpass, an allpass and a delay, feeding the other half. Stereo out from seven taps a side. The
- * paper's lengths are for 29761 Hz; DS() scales them to 44.1 kHz. */
-#define DS(n) (((n) * 14818 + 5000) / 10000)          /* 44100 / 29761 */
-#define PRE_N 442                                    /* 10 ms */
-#define EXC DS(16)                                   /* the tank allpasses' modulation, samples */
-enum { L_PRE, L_IN1, L_IN2, L_IN3, L_IN4, L_APL, L_D1L, L_AP2L, L_D2L, L_APR, L_D1R, L_AP2R, L_D2R, L_N };
-static const int DL_LEN[L_N] = {PRE_N, DS(142), DS(107), DS(379), DS(277), DS(672) + EXC + 2, DS(4453), DS(1800),
-                                DS(3720), DS(908) + EXC + 2, DS(4217), DS(2656), DS(3163)};
-#define DL_TOTAL (PRE_N + DS(142) + DS(107) + DS(379) + DS(277) + DS(672) + DS(4453) + DS(1800) + DS(3720) + DS(908) + \
-                  DS(4217) + DS(2656) + DS(3163) + 2 * (EXC + 2))
-static float pl_buf[DL_TOTAL] OM_POOL;
-typedef struct {
-    float *b;
-    int n, i;
-} dl_t;
-static dl_t dl[L_N];
-static float pl_bw, pl_damp_l, pl_damp_r, pl_decay = 0.5f, pl_dd2 = 0.5f, lfo_s, lfo_c = 1.0f;
+/* ---- delay: a stereo echo replacing the old plate reverb. The tonal send feeds two delay lines, one
+ * a side; every repeat passes back through a one-pole lowpass, so each repeat is a little darker than
+ * the last (the filtering builds up repeat by repeat). The feedback is capped below unity, so the
+ * echoes always decay and it never self-oscillates. Stereo width separates the channels in time: at
+ * zero the echo is mono, widening pushes the right channel further behind the left. Time is the delay
+ * length; Repeats is the feedback. */
+#define DLY_MAX 23000                    /* ~520 ms a side at 44.1 kHz */
+#define DLY_OFF_MAX 661                  /* 15 ms of extra right-channel delay at full width */
+static float dly_buf[2 * DLY_MAX] OM_POOL;
+static int dly_i;                        /* the write head */
+static int dly_t;                        /* the delay time, samples */
+static int dly_off;                      /* the width's extra right-channel delay, samples */
+static float dly_fb;                     /* the feedback (repeats), kept below 1 */
+static float dly_mix;                    /* the wet amount */
+static float dly_lpl, dly_lpr;           /* the feedback lowpass state, a side */
 
-static inline float tap(const dl_t *d, int k)          /* the value written k samples ago, 1..n */
+static inline void delay(float in, float *ol, float *or_)
 {
-    int j = d->i - k;
-    return d->b[j < 0 ? j + d->n : j];
-}
-static inline void push(dl_t *d, float x)
-{
-    d->b[d->i] = x;
-    if (++d->i >= d->n)
-        d->i = 0;
-}
-static inline float allpass(dl_t *d, int len, float x, float g)
-{
-    float z = tap(d, len), v = x - g * z;
-    push(d, fm_flush(v));
-    return z + g * v;
-}
-static inline float allpass_mod(dl_t *d, float len, float x, float g)   /* a fractional, moving length */
-{
-    int k = (int)len;
-    float f = len - (float)k, z = tap(d, k) + (tap(d, k + 1) - tap(d, k)) * f, v = x - g * z;
-    push(d, fm_flush(v));
-    return z + g * v;
+    float *bl = dly_buf, *br = dly_buf + DLY_MAX, oldl, oldr;
+    int i = dly_i, rl = i - dly_t, rr = i - dly_t - dly_off;
+    if (rl < 0)
+        rl += DLY_MAX;
+    if (rr < 0)
+        rr += DLY_MAX;
+    oldl = bl[rl];
+    oldr = br[rr];
+    dly_lpl += 0.4f * (oldl - dly_lpl);              /* the lowpass in the feedback: repeats darken */
+    dly_lpr += 0.4f * (oldr - dly_lpr);
+    bl[i] = fm_flush(in + dly_fb * dly_lpl);
+    br[i] = fm_flush(in + dly_fb * dly_lpr);
+    if (++dly_i >= DLY_MAX)
+        dly_i = 0;
+    *ol = oldl;
+    *or_ = oldr;
 }
 
-static inline void reverb(float in, float *ol, float *or_)
+static void delay_init(void)
 {
-    float x, a, b, fb_l = tap(&dl[L_D2R], DS(3163)), fb_r = tap(&dl[L_D2L], DS(3720));
-    push(&dl[L_PRE], in);
-    x = tap(&dl[L_PRE], PRE_N);
-    pl_bw += 0.7f * (x - pl_bw);                     /* input bandwidth */
-    x = allpass(&dl[L_IN1], DS(142), pl_bw, 0.75f);
-    x = allpass(&dl[L_IN2], DS(107), x, 0.75f);
-    x = allpass(&dl[L_IN3], DS(379), x, 0.625f);
-    x = allpass(&dl[L_IN4], DS(277), x, 0.625f);
-    {   /* the modulation: ~0.9 Hz, sine and cosine for the two halves */
-        float s = lfo_s + 0.000128f * lfo_c, c = lfo_c - 0.000128f * s;
-        lfo_s = s;
-        lfo_c = c;
-    }
-    a = allpass_mod(&dl[L_APL], (float)DS(672) + (float)EXC * lfo_s, x + pl_decay * fb_l, -0.7f);
-    push(&dl[L_D1L], a);
-    b = tap(&dl[L_D1L], DS(4453));
-    pl_damp_l += 0.62f * (b - pl_damp_l);
-    b = allpass(&dl[L_AP2L], DS(1800), pl_damp_l * pl_decay, pl_dd2);
-    push(&dl[L_D2L], b);
-    a = allpass_mod(&dl[L_APR], (float)DS(908) + (float)EXC * lfo_c, x + pl_decay * fb_r, -0.7f);
-    push(&dl[L_D1R], a);
-    b = tap(&dl[L_D1R], DS(4217));
-    pl_damp_r += 0.62f * (b - pl_damp_r);
-    b = allpass(&dl[L_AP2R], DS(2656), pl_damp_r * pl_decay, pl_dd2);
-    push(&dl[L_D2R], b);
-    *ol = 0.6f * (tap(&dl[L_D1R], DS(266)) + tap(&dl[L_D1R], DS(2974)) - tap(&dl[L_AP2R], DS(1913)) +
-                  tap(&dl[L_D2R], DS(1996)) - tap(&dl[L_D1L], DS(1990)) - tap(&dl[L_AP2L], DS(187)) -
-                  tap(&dl[L_D2L], DS(1066)));
-    *or_ = 0.6f * (tap(&dl[L_D1L], DS(353)) + tap(&dl[L_D1L], DS(3627)) - tap(&dl[L_AP2L], DS(1228)) +
-                   tap(&dl[L_D2L], DS(2673)) - tap(&dl[L_D1R], DS(2111)) - tap(&dl[L_AP2R], DS(335)) -
-                   tap(&dl[L_D2R], DS(121)));
-}
-
-static void plate_init(void)
-{
-    float *p = pl_buf;
-    int k, i;
-    for (k = 0; k < L_N; k++) {
-        dl[k].b = p;
-        dl[k].n = DL_LEN[k];
-        dl[k].i = 0;
-        p += DL_LEN[k];
-    }
-    for (i = 0; i < DL_TOTAL; i++)
-        pl_buf[i] = 0.0f;
-    pl_bw = pl_damp_l = pl_damp_r = 0.0f;
-    lfo_s = 0.0f;
-    lfo_c = 1.0f;
+    int i;
+    for (i = 0; i < 2 * DLY_MAX; i++)
+        dly_buf[i] = 0.0f;
+    dly_i = 0;
+    dly_t = 0;
+    dly_off = 0;
+    dly_fb = 0.0f;
+    dly_mix = 0.0f;
+    dly_lpl = dly_lpr = 0.0f;
 }
 
 /* ---- parameters */
@@ -524,11 +476,10 @@ static void apply(int p, int v)
     case P_SUSTAIN: sus_rate = (1.0f / OM_SR) / (0.366f + 2.734f * (float)v * 0.01f); break;
     case P_CHORD: cvol = (float)v * 0.01f; break;
     case P_RHYVOL: rvol = (float)v * 0.01f; break;
-    case P_REVERB: rsend = (float)v * 0.01f * (float)v * 0.01f; break;
-    case P_CREV: csend = (float)v * 0.01f * (float)v * 0.01f; break;
-    case P_SPACE:                                 /* the plate's decay: a small room to a long hall */
-        pl_decay = 0.35f + 0.55f * (float)v * 0.01f;
-        pl_dd2 = fm_clampf(pl_decay + 0.15f, 0.25f, 0.5f);
+    case P_REVERB: dly_mix = (float)v * 0.01f; break;      /* Mix: the wet amount */
+    case P_CREV: dly_fb = (float)v * 0.008f; break;        /* Repeats: capped at 0.8, never oscillates */
+    case P_SPACE:                                          /* Time: 10..500 ms */
+        dly_t = (int)((10.0f + (float)v * 4.9f) * (OM_SR / 1000.0f));
         break;
     case P_TEMPO: tempo_set(); break;
     case P_RHYTHM:
@@ -549,6 +500,7 @@ static void apply(int p, int v)
             pan_l[i] = fm_cosf(a);
             pan_r[i] = fm_sinf(a);
         }
+        dly_off = (int)((float)v * 0.01f * DLY_OFF_MAX);   /* the delay's stereo width */
         break;
     case P_MIDI:
         if (!v)
@@ -579,7 +531,7 @@ void om_init(void)
         float s = fm_sinf((float)(i + 125) * (FM_PI / 180.0f));
         sin3[i] = s == 0.0f ? 0.0f : (s > 0.0f ? 1.0f : -1.0f) * fm_powf(fm_fabsf(s), 0.6f);
     }
-    plate_init();
+    delay_init();
     q_r = q_w = 0;
     root = 0;
     type = CH_MAJ;
@@ -747,7 +699,7 @@ static void render_strings(uint32_t n)
                 }
                 mixl[j] += o * gl;
                 mixr[j] += o * gr;
-                send[j] += o * rsend;
+                send[j] += o;
                 pos += rate;
                 e -= sus_rate * (0.34f + 8.5f * e * e * e);
                 if (e <= 0.0f) {
@@ -774,14 +726,14 @@ static void render_strings(uint32_t n)
                 m = V->shimmer * (0.61f + 0.61f * sin3[ph % 360]) * v->modamt;
             }
             x2 = wave(V->wave, pos);
-            x1 = V->base ? wave(V->base, pos) + wave(V->mod, pos) * m : x2;
+            x1 = V->base ? wave(V->base, pos) + wave(V->mod, pos) * m : x2 * (1.0f + m);
             y1 += c * (x1 - y1);
             y2 += c * (x2 - y2);
             g += 0.05f * (e - g);
             o = (y1 * g1 + y2 * g2) * g;
             mixl[j] += o * gl;
             mixr[j] += o * gr;
-            send[j] += o * rsend;
+            send[j] += o;
             pos = adv(pos, inc);
             e -= sus_rate * (0.34f + 8.5f * e * e * e);
             if (e <= 0.0f) {
@@ -859,7 +811,7 @@ static void render_chord(uint32_t n)
             o = wave(OM_WAVE_CHORD, v->pos) * v->g * gc;
             mixl[j] += o;
             mixr[j] += o;
-            send[j] += o * csend;
+            send[j] += o;
             v->pos = adv(v->pos, v->inc);
         }
         lvl = fm_maxf(lvl, v->v);
@@ -873,7 +825,7 @@ static void render_chord(uint32_t n)
             o = (wave(OM_WAVE_BASS_BASE, v->pos) + wave(OM_WAVE_BASS_MOD, v->pos) * (1.0f - e * e)) * v->g * gb;
             mixl[j] += o;
             mixr[j] += o;
-            send[j] += o * csend * 0.5f;               /* a little: a wet bass muddies */
+            send[j] += o * 0.5f;               /* a little: a wet bass muddies */
             v->pos = adv(v->pos, v->inc);
         }
     }
@@ -914,9 +866,9 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
     render_drums(n);
     for (j = 0; j < n; j++) {
         float wl, wr, l, r;
-        reverb(send[j] * 0.5f, &wl, &wr);
-        l = (mixl[j] + wl) * 0.42f * gain;
-        r = (mixr[j] + wr) * 0.42f * gain;
+        delay(send[j], &wl, &wr);
+        l = (mixl[j] + wl * dly_mix) * 0.42f * gain;
+        r = (mixr[j] + wr * dly_mix) * 0.42f * gain;
         out[2 * j] = (int32_t)(fm_tanhf(l) * 8300000.0f);
         out[2 * j + 1] = (int32_t)(fm_tanhf(r) * 8300000.0f);
     }

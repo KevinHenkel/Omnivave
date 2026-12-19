@@ -130,5 +130,5 @@ expect dirty 0
 reboot
 wait 100
 expect strings 1
-# Chord rev comes back at its default
+# Repeats comes back at its default
 expect par11 25

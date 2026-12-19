@@ -41,8 +41,8 @@ Each page puts four values on KNOB 1–4. Press EDIT to step through the pages.
 - The Play page (**HOME**) has Voice 1, Voice 2, Sustain and Chord level.
 - The Rhythm page (**SEQ**) has Rhythm, Tempo, Drums level and Auto bass. With Auto bass on, the bass and chord
   play in time with the rhythm.
-- The Sound page (**FX**) has Reverb, how much of the strings go to the reverb; Space, the plate's size; Width; and
-  Chord rev, how much of the chord and bass go to the reverb. The drums stay dry.
+- The Sound page (**FX**) has Mix, how much of the echo blends in; Time, the delay time; Repeats, how many echoes
+  come back, each one darker through a lowpass so they fade; and Width, the stereo spread. The drums stay dry.
 - On the Chords page (**SEL**), you can change the chord on any black key. Press the key, then turn Root (KNOB 1)
   and Type (KNOB 2). KNOB 3 and 4 set Transpose and Octave.
 - The Setup page (**GLO**) has Tune, MIDI out, Lights and Strings. With Lights on, the keys light up and the unlit

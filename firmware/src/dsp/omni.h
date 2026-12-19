@@ -40,8 +40,8 @@ extern const int8_t OM_TYPE_TONES[CH_NTYPES][OM_NCHORD];  /* the tones over the 
 enum {
     P_VOICE1, P_VOICE2, P_SUSTAIN, P_CHORD,          /* harp voice levels, harp sustain, chord + bass level */
     P_RHYTHM, P_TEMPO, P_RHYVOL, P_ABC,               /* rhythm, BPM, rhythm level, auto bass sync */
-    P_REVERB, P_SPACE, P_TUNE, P_CREV,                /* the strings' reverb send, reverb size, tune (cents),
-                                                       * the chord and bass's reverb send (the drums are dry) */
+    P_REVERB, P_SPACE, P_TUNE, P_CREV,                /* the delay's mix, the delay time, tune (cents),
+                                                       * the delay's repeats (the drums are dry) */
     P_TRANSPOSE, P_OCTAVE, P_WIDTH, P_MIDI,           /* semitones, harp octave, stereo width, MIDI out */
     P_NPARAMS
 };

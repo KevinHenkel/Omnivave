@@ -118,7 +118,7 @@ X0X, and the installer can always put M-VAVE's own firmware back. Install at you
 <ul class="pages">
   <li>The Play page (<b>HOME</b>) has Voice 1, Voice 2, Sustain and Chord level.</li>
   <li>The Rhythm page (<b>SEQ</b>) has Rhythm, Tempo, Drums level and Auto bass. With Auto bass on, the bass and chord play in time with the rhythm.</li>
-  <li>The Sound page (<b>FX</b>) has Reverb, how much of the strings go to the reverb; Space, the plate's size; Width; and Chord rev, how much of the chord and bass go to the reverb. The drums stay dry.</li>
+  <li>The Sound page (<b>FX</b>) has Mix, how much of the echo blends in; Time, the delay time; Repeats, how many echoes come back, each one darker through a lowpass so they fade; and Width, the stereo spread. The drums stay dry.</li>
   <li>On the Chords page (<b>SEL</b>), you can change the chord on any black key. Press the key, then turn Root (KNOB 1) and Type (KNOB 2). KNOB 3 and 4 set Transpose and Octave.</li>
   <li>The Setup page (<b>GLO</b>) has Tune, MIDI out, Lights and Strings. With Lights on, the keys light up and the unlit buttons glow dimly so you can find them. With Keys, only the keys light. Off turns the lights off. Strings sets what ringing strings do when you change chords. With Ring, they keep their notes. With Follow, they move to the new chord's notes and keep ringing, as on the Omnichord.</li>
 </ul>
