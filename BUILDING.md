@@ -91,7 +91,7 @@ The builder checks out the tagged commit, installs JieLi's Linux toolchain and t
 Emscripten and is skipped there), then signs build provenance for `omni-X.Y.fwsc` and `omni-X.Y-app.bin`. The
 Firmware Hub shows such packages as built from source.
 
-1. Write the notes first, as a draft: `gh release create vX.Y --draft --title "FoMni-1 X.Y" --notes-file NOTES.md`
+1. Write the notes first, as a draft: `gh release create vX.Y --draft --title "Omnivave X.Y" --notes-file NOTES.md`
    (the workflow keeps a draft's notes; without one it makes a draft from the commits).
 2. Push the tag: `git tag vX.Y && git push origin vX.Y`. The workflow builds, tests, attests, checks the SHA-256 sums
    and the signatures against the builder, the tag and the commit, then publishes the draft. A tag with a suffix
@@ -100,7 +100,7 @@ Firmware Hub shows such packages as built from source.
 3. The site from that package: `gh release download vX.Y --pattern '*.fwsc' --dir build --clobber`, then
    `tools/publish_pages.sh X.Y`: it builds the browser emulator and the site (landing page, emulator, web installer,
    firmware) with `tools/make_pages.py` from `build/omni-X.Y.fwsc`, and pushes it to the `gh-pages` branch, which
-   GitHub Pages serves at <https://charlesvestal.github.io/fm1-fomni/>. The emulator speaks its screen with
+   GitHub Pages serves at <https://KevinHenkel.github.io/Omnivave/>. The emulator speaks its screen with
    [fm1-reader](https://github.com/charlesvestal/fm1-reader)'s `words.js` and voice: clone it next to this repo (or
    set `FM1_READER` to its `web/` folder). Check the pages with fm1-reader's `tools/a11y/check.mjs build/pages` (its
    `PAGES.md`).
@@ -108,7 +108,7 @@ Firmware Hub shows such packages as built from source.
 To check a downloaded package yourself (GitHub CLI, signed in):
 
 ```sh
-tag=vX.Y repo=charlesvestal/fm1-fomni
+tag=vX.Y repo=KevinHenkel/Omnivave
 gh release download "$tag" --repo "$repo" --dir build/verify --pattern '*.fwsc'
 git fetch origin "refs/tags/$tag:refs/tags/$tag"
 gh attestation verify "build/verify/omni-${tag#v}.fwsc" --repo "$repo" \

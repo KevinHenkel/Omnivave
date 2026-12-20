@@ -16,7 +16,7 @@ expect voice 3
 tap SEL
 tapkey b1
 spin K2 2
-expect padtype1 2
+expect padtype1 12
 spin PRESET 4
 expect prog 4
 expect padtype1 0
@@ -28,19 +28,19 @@ wait 50
 spin SELECT 2
 expect par5 118
 spin ALGO 2
-expect voice 4
+expect voice 5
 expect par4 0
 spin PRESET 3
 expect par4 3
 expect prog 0
 tap HOME
 wait 50
-expect voice 4
+expect voice 5
 # SAVE: the popup, PRESETS picks the slot, SAVE again saves the slot and the project (a free slot)
 tap SEL
 tapkey b1
 spin K2 2
-expect padtype1 2
+expect padtype1 12
 expect dirty 1
 tap SAVE
 expect saving 1
@@ -56,19 +56,19 @@ expect ask 0
 reboot
 wait 100
 expect prog 5
-expect padtype1 2
+expect padtype1 12
 spin PRESET -5
 expect prog 0
 expect padtype1 0
 spin PRESET 5
 expect prog 5
-expect padtype1 2
+expect padtype1 12
 # the slot holds its own pattern: SAVE again asks, OCT- says no — nothing saved, the dirty stays;
 # the OCT keys idle while the slot is still being picked
 tap SEL
 tapkey b1
 spin K2 1
-expect padtype1 3
+expect padtype1 8
 expect dirty 1
 tap SAVE
 expect saving 1
@@ -110,7 +110,7 @@ expect prog 5
 reboot
 wait 100
 expect prog 5
-expect padtype1 3
+expect padtype1 8
 # the picker stops at the user slots: the screen shows user 1 .. 98; another button closes the popup
 tap SAVE
 expect saving 1

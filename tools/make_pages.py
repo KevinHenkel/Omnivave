@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Make the FoMni-1 site for GitHub Pages (https://charlesvestal.github.io/fm1-fomni/):
+"""Make the Omnivave site for GitHub Pages (https://KevinHenkel.github.io/Omnivave/):
 
-  index.html                    what FoMni-1 is, how it plays, and the ways in: try, install, download, source
+  index.html                    what Omnivave is, how it plays, and the ways in: try, install, download, source
   img/                          screenshots (docs/img)
-  emu/                          FoMni-1 in the browser (build/emu, from web/emu/build.sh), with fm1-reader's
+  emu/                          Omnivave in the browser (build/emu, from web/emu/build.sh), with fm1-reader's
                                 words.js and voice in emu/reader/ (the screen in words)
   words/                        the screen reader's words files (web/words, from firmware/words.tsv)
   install/index.html            the web installer (web/omni_installer.html, with fm1pkg.js, fm1ota.js and
@@ -26,14 +26,14 @@ SRC = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SRC / "web"))
 from make_site import product_of, strip_module  # noqa: E402  (Felucca's: the package format)
 
-REPO = "https://github.com/charlesvestal/fm1-fomni"
+REPO = "https://github.com/KevinHenkel/Omnivave"
 
 LANDING = """<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FoMni-1 · a chord harp for the FM-1</title>
+<title>Omnivave · a chord harp for the FM-1</title>
 <meta name="description" content="A chord harp for the M-VAVE FM-1, inspired by the Suzuki Omnichord: strum the white keys, pick chords on the black ones.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -79,10 +79,10 @@ ul.pages b { color: var(--teal); }
 </head>
 <body>
 <main>
-<h1>FoMni-1</h1>
-<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/pahaM6nzucE" title="FoMni-1 running on the FM-1"
+<h1>Omnivave</h1>
+<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/pahaM6nzucE" title="Omnivave running on the FM-1"
   allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
-<p class="lede">FoMni-1 turns your M-VAVE FM-1 into a chord harp, inspired by the Suzuki Omnichord. Pick a chord
+<p class="lede">Omnivave turns your M-VAVE FM-1 into a chord harp, inspired by the Suzuki Omnichord. Pick a chord
 on the black keys, run a finger across the white keys, and it rings out. Under the strings, an organ-like chord and a
 bass hold the harmony, and the OM-84's ten rhythms can play them in time.</p>
 <div class="shots">
@@ -92,11 +92,11 @@ bass hold the harmony, and the OM-84's ten rhythms can play them in time.</p>
 </div>
 <div class="status"><strong>Version __VERSION__.</strong> You install and remove it the same way as Felucca and
 X0X, and the installer can always put M-VAVE's own firmware back. Install at your own risk.</div>
-<nav class="ways" aria-label="Get FoMni-1">
+<nav class="ways" aria-label="Get Omnivave">
   <a href="emu/"><strong>Try it in the browser</strong><span>Play it right here, with sound: drag across the white keys to strum. It runs the same code as the FM-1, so you don't need one.</span></a>
   <a href="install/"><strong>Install</strong><span>Connect your FM-1 by USB and install from Chrome or Edge. There's nothing to install on your computer.</span></a>
   <a href="firmware/__PKG__"><strong>Download __PKG__</strong><span>For the command-line installer: <code>python3 tools/fm1_install.py __PKG__</code></span></a>
-  <a href="__REPO__"><strong>Source</strong><span>On GitHub under GPL-3.0. Built on Felucca by Hügelton Instruments, with sounds and rhythms from Jan125's Chordian.</span></a>
+  <a href="__REPO__"><strong>Source</strong><span>On GitHub under GPL-3.0, by Kevin Henkel. Built on Felucca by Hügelton Instruments, with sounds and rhythms from Jan125's Chordian.</span></a>
 </nav>
 
 <h2 id="playing">Playing</h2>
@@ -129,18 +129,18 @@ X0X, and the installer can always put M-VAVE's own firmware back. Install at you
   <li>Play a chord on a keyboard on channel 2, and it becomes the chord, as if you'd pressed a black key.</li>
   <li>Notes on channel 3 work like the FM-1's own keys, from F3 to G5: a white key's note plucks its string, and a black key's note holds its chord button until the note ends. A foot controller can change the chords this way.</li>
   <li>When MIDI clock comes in, the rhythm follows it, along with start and stop. The screen shows EXT for the tempo.</li>
-  <li>MIDI out is on by default, and you can turn it off on the Setup page. The strings go out on channel 1, the chord on 2, the bass on 3 and the drums on 10. When the rhythm runs on its own tempo, FoMni-1 also sends clock, start and stop.</li>
+  <li>MIDI out is on by default, and you can turn it off on the Setup page. The strings go out on channel 1, the chord on 2, the bass on 3 and the drums on 10. When the rhythm runs on its own tempo, Omnivave also sends clock, start and stop.</li>
 </ul>
 <h2>Screen reader</h2>
-<p>FoMni-1 can tell a screen reader what its screen shows. Connect the FM-1 by USB and open
+<p>Omnivave can tell a screen reader what its screen shows. Connect the FM-1 by USB and open
 <a href="https://charlesvestal.github.io/fm1-reader/">FM-1 Screen Reader</a> in Chrome or Edge. Your own screen reader,
-or the page's voice, reads the pages, the knobs as you turn them, and the chords. <a href="emu/">FoMni-1 in the browser</a> speaks its screen the same way.</p>
+or the page's voice, reads the pages, the knobs as you turn them, and the chords. <a href="emu/">Omnivave in the browser</a> speaks its screen the same way.</p>
 </main>
 <footer>
 <p class="small">To go back to the official firmware, use "Back to the stock firmware" in the installer, or
 M-VAVE's own updater, M-UPGRADE, from <a href="https://www.m-vave.com/download">m-vave.com/download</a>. M-UPGRADE
-3.11 finds the current version of FoMni-1, but not older ones. Omnichord is a trademark of Suzuki; M-VAVE and FM-1 are
-trademarks of their owners. FoMni-1 is not affiliated with any of them.</p>
+3.11 finds the current version of Omnivave, but not older ones. Omnichord is a trademark of Suzuki; M-VAVE and FM-1 are
+trademarks of their owners. Omnivave is not affiliated with any of them.</p>
 </footer>
 </body>
 </html>

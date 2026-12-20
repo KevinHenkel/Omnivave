@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Play in the browser · FoMni-1</title>
-<meta name="description" content="Play FoMni-1, a chord harp firmware for the M-VAVE FM-1 inspired by the Omnichord, in your browser: the same code the FM-1 runs.">
+<title>Play in the browser · Omnivave</title>
+<meta name="description" content="Play Omnivave, a chord harp firmware for the M-VAVE FM-1 inspired by the Omnichord, in your browser: the same code the FM-1 runs.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
@@ -81,9 +81,9 @@ kbd { font: 600 .85em ui-monospace, Menlo, monospace; background: var(--card); b
 </head>
 <body>
 <header>
-  <h1>FoMni-1</h1>
-  <p>a chord harp for the FM-1, in the browser: the same code the FM-1 runs</p>
-  <nav aria-label="FoMni-1"><a href="../">About</a><a href="../install/">Install</a><a href="https://github.com/charlesvestal/fm1-fomni">Source</a></nav>
+  <h1>Omnivave</h1>
+  <p>by Kevin Henkel · a chord harp for the FM-1, in the browser: the same code the FM-1 runs</p>
+  <nav aria-label="Omnivave"><a href="../">About</a><a href="../install/">Install</a><a href="https://github.com/KevinHenkel/Omnivave">Source</a></nav>
 </header>
 <main>
 <h2 class="sr">The FM-1</h2>
@@ -123,7 +123,7 @@ kbd { font: 600 .85em ui-monospace, Menlo, monospace; background: var(--card); b
     <button type="button" id="again" disabled>Say it again</button>
     <label><input type="checkbox" id="shortcuts" checked> Keyboard shortcuts on the panel</label>
   </div>
-  <p class="note">FoMni-1 tells a screen reader what its screen shows, the way the FM-1 tells the
+  <p class="note">Omnivave tells a screen reader what its screen shows, the way the FM-1 tells the
     <a href="https://charlesvestal.github.io/fm1-reader/">FM-1 Screen Reader</a>: pages, knobs as they turn, chords.
     Your screen reader reads it while this page is in front; this page's voice
     (<a href="https://github.com/espeak-ng/espeak-ng">eSpeak NG</a>, running in the page) reads it without one.</p>
@@ -142,7 +142,7 @@ kbd { font: 600 .85em ui-monospace, Menlo, monospace; background: var(--card); b
       <li><b>PLAY</b> rhythm on / off. <b>REC</b> sync start: the rhythm waits for your first chord.</li>
       <li><b>OCT−</b> / <b>OCT+</b> move the strings an octave.</li>
       <li>Pages: <b>HOME</b> play, <b>SEQ</b> rhythm, <b>FX</b> sound, <b>SEL</b> chords (press a black key, then turn KNOB 1 and 2 to change it), <b>GLO</b> setup. <b>EDIT</b> steps through them.</li>
-      <li><b>SELECT</b> the tempo on the rhythm page, the transpose elsewhere. <b>ALGORITHM</b> the instrument — Harp, Banjo, RMI, DX RMI, Xyla — on every page. <b>PRESETS</b> the rhythm on the rhythm page, the chord progressions browsed elsewhere, the slot picked in the save popup. <b>KNOB 1–4</b> the values on the screen.</li>
+      <li><b>SELECT</b> the tempo on the rhythm page, the transpose elsewhere. <b>ALGORITHM</b> the instrument — OMNI, Banjo, Tri, RMI, Reso, Bell, Tri dot, Popcorn, Xylo — on every page. <b>PRESETS</b> the rhythm on the rhythm page, the chord progressions browsed elsewhere, the slot picked in the save popup. <b>KNOB 1–4</b> the values on the screen.</li>
       <li><b>SAVE</b> opens the save popup: <b>PRESETS</b> picks the user slot (the factory progression comes first, never saved over; yours are user 1 to user 98), <b>SAVE</b> again saves it; a slot holding its own pattern asks first — <b>OCT+</b> yes, <b>OCT−</b> no (the octave keys idle while picking). It saves the progression and the project.</li>
     </ul>
   </div>
@@ -168,7 +168,7 @@ kbd { font: 600 .85em ui-monospace, Menlo, monospace; background: var(--card); b
   <div>
     <h2>Saving</h2>
     <p>SAVE keeps your chords and sound in this browser, as the FM-1 keeps them in its memory. Factory reset forgets them.
-      It is the firmware, not a recording: what you hear is FoMni-1 running, at the FM-1's 44.1 kHz.
+      It is the firmware, not a recording: what you hear is Omnivave running, at the FM-1's 44.1 kHz.
       The idea of running FM-1 firmware in the browser comes from <a href="https://www.groove-os.com/">Groove OS</a>'s emulator.</p>
   </div>
 </section>
@@ -286,7 +286,7 @@ const TIP = { FX: "Sound page", SEL: "Chords page: press a black key, then KNOB 
   ARP: "Chord hold", SEQ: "Rhythm page", PLAY: "Rhythm on and off", REC: "Sync start: the rhythm waits for a chord",
   "OCT-": "Strings an octave down", "OCT+": "Strings an octave up",
   SELECT: "Tempo on the rhythm page, transpose elsewhere",
-  ALGORITHM: "The instrument: Harp, Banjo, RMI, DX RMI, Xyla, on every page",
+  ALGORITHM: "The instrument: OMNI, Banjo, Tri, RMI, Reso, Bell, Tri dot, Popcorn, Xylo, on every page",
   PRESETS: "Rhythm on the rhythm page, chord progressions browsed elsewhere, the save slot in the save popup",
   KNOB1: "The first value on the screen", KNOB2: "The second value on the screen", KNOB3: "The third value on the screen",
   KNOB4: "The fourth value on the screen" };
@@ -542,7 +542,7 @@ function drawLights(b, k) {
 // ---------------------------------------------------------------- the screen in words (fm1-reader)
 // The firmware tells a reader what its screen shows (fm1-reader's PROTOCOL.md: SysEx F0 7D 53 52 cmd ... F7). Here
 // the reader is this page: HELLO every 2 s through the emulator (web_sysex), SAY frames back (web_said_buf), put in
-// words with fm1-reader's words.js and FoMni-1's words file, then read by the computer's screen reader (a live region)
+// words with fm1-reader's words.js and Omnivave's words file, then read by the computer's screen reader (a live region)
 // or by this page's voice (tts.js, eSpeak NG).
 const SR_HELLO = [0x7d, 0x53, 0x52, 1, 1], SR_BYE = [0x7d, 0x53, 0x52, 2], SR_WHERE = [0x7d, 0x53, 0x52, 3];
 const speakMode = () => document.querySelector('input[name="speak"]:checked').value;
@@ -688,7 +688,7 @@ async function switchOn() {
           drawLights(m.buttons, m.keys);
           if (m.said) onSaid(m.said);
           window.omniLast = m;
-          if (m.load !== undefined) cpu.textContent = `FoMni-1 uses ${m.load}% of this computer's time`;
+          if (m.load !== undefined) cpu.textContent = `Omnivave uses ${m.load}% of this computer's time`;
           if (m.store) saveStore(m.store);
         }
       };

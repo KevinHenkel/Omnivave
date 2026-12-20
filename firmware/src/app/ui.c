@@ -8,7 +8,8 @@
  *   REC            SYNC START          ARP   CHORD HOLD          OCT- / OCT+   the plate's octave
  *   HOME SEQ FX SEL GLO   the pages: PLAY, RHYTHM, SOUND, CHORDS, SETUP (EDIT steps through them)
  *   SELECT         the rhythm page's tempo; elsewhere the transpose
- *   ALGORITHM      the instrument (Harp, Banjo, RMI, DX RMI, Xyla), on every page
+ *   ALGORITHM      the instrument (OMNI, Banjo, Tri, RMI, Reso, Bell, Tri dot, Popcorn, Xylo),
+ *                  on every page
  *   PRESETS        the rhythm page's rhythm; elsewhere the chord progression browsed; in the save
  *                  popup it picks the slot (the function KNOB 1 had)
  *   KNOB 1-4 the page's four values
@@ -23,15 +24,24 @@ static const char *const VIEW_NAME[NVIEWS] = {"Play", "Rhythm", "Sound", "Chords
  * ALGORITHM knob cycles on every page (not a page knob; the voices of om_voice.h). K_VEL and K_AT are
  * the Setup 2 page's touch knobs (MIDI keyboard velocity, aftertouch); K_KF (Follow) sits on the Setup
  * page and K_LEDS (Lights) on Setup 2 -- they swapped places */
-enum { K_PADROOT = 100, K_PADTYPE, K_LEDS, K_STRINGS, K_INST, K_VEL, K_AT, K_KF, K_NONE };
+enum { K_PADROOT = 100, K_PADMAJ, K_PADMIN, K_PADOTH, K_LEDS, K_STRINGS, K_INST, K_VEL, K_AT, K_KF, K_NONE };
 static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_VOICE1, P_VOICE2, P_SUSTAIN, P_CHORD},
     {P_RHYTHM, P_TEMPO, P_RHYVOL, P_ABC},
     {P_REVERB, P_SPACE, P_CREV, P_WIDTH},
-    {K_PADROOT, K_PADTYPE, P_TRANSPOSE, P_OCTAVE},
+    {K_PADROOT, K_PADMAJ, K_PADMIN, K_PADOTH},
     {P_TUNE, P_MIDI, K_KF, K_STRINGS},
     {K_VEL, K_AT, K_LEDS, K_NONE},
 };
+/* the three type knobs of the Chords page each walk one family of chord types: Maj (major and
+ * dominant), Min (minor), Other (dim, aug, sus). The entries are type indices; the knob turns the
+ * chord through its family's list, the popup shows the whole list */
+static const uint8_t CAT_MAJ[] = {0, 10, 12, 8, 3, 19, 27, 2, 18, 22, 23, 14, 15, 20, 21};
+static const uint8_t CAT_MIN[] = {1, 11, 4, 28, 25, 26, 16};
+static const uint8_t CAT_OTH[] = {5, 17, 6, 7, 9, 13, 24};
+static const uint8_t *const CATS[3] = {CAT_MAJ, CAT_MIN, CAT_OTH};
+static const int CAT_LEN[3] = {(int)sizeof CAT_MAJ, (int)sizeof CAT_MIN, (int)sizeof CAT_OTH};
+static int cat_of(int k) { return k == K_PADMAJ ? 0 : k == K_PADMIN ? 1 : k == K_PADOTH ? 2 : -1; }
 
 static const uint8_t WHITE_K[OM_NSTR] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
 static const uint8_t BLACK_K[NPADS] = {1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25};
@@ -51,7 +61,7 @@ static const uint8_t BLACK_K[NPADS] = {1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25};
 #define K_CHORD_T RGB(24, 76, 70)
 #define K_RHY RGB(232, 88, 128)
 #define K_RHY_T RGB(92, 38, 52)
-#define K_KEY RGB(44, 58, 78)                  /* a chord label: a dark piano key over the navy */
+#define K_KEY RGB(25, 28, 33)                  /* a chord label: a near-black piano key (#191c21) */
 #define K_KEY_E RGB(62, 78, 100)               /* its lit edge */
 
 static struct {
@@ -73,6 +83,8 @@ static struct {
     uint32_t msg_until;
     int8_t touched;                    /* the knob turned last (0..3), shown bright for a moment */
     uint32_t touch_until;
+    int8_t popup_knob;                 /* the Chords-page knob whose list popup is up (-1 none) */
+    uint32_t popup_until;              /* the list stays while the knob turns, a moment after */
     uint32_t frame;
     uint32_t sig[3];                   /* what each band shows: redrawn when it changes */
 } ui;
@@ -157,7 +169,7 @@ static int knob_get(int k)
         return proj.par[k];
     if (k == K_PADROOT)
         return proj.pad_root[ui.pad_sel];
-    if (k == K_PADTYPE)
+    if (cat_of(k) >= 0)
         return proj.pad_type[ui.pad_sel];
     if (k == K_LEDS)
         return proj.leds;
@@ -180,7 +192,7 @@ static void knob_range(int k, int *lo, int *hi)
         *hi = om_param_info(k)->hi;
     } else {
         *lo = 0;
-        *hi = k == K_PADROOT ? 11 : k == K_PADTYPE ? CH_NTYPES - 1 : k == K_LEDS ? 2 : k == K_STRINGS ? 1
+        *hi = k == K_PADROOT ? 11 : cat_of(k) >= 0 ? CH_NTYPES - 1 : k == K_LEDS ? 2 : k == K_STRINGS ? 1
                                                                                                          : k == K_INST ? OM_NVOICE - 1 : k == K_VEL ? 1 : k == K_AT ? 1 : k == K_KF ? 4
                                                                                                                        : 0;
     }
@@ -190,7 +202,9 @@ static const char *knob_name(int k)
     if (k < P_NPARAMS)
         return om_param_info(k)->name;
     return k == K_PADROOT   ? "Root"
-           : k == K_PADTYPE ? "Type"
+           : k == K_PADMAJ  ? "Maj"
+           : k == K_PADMIN  ? "Min"
+           : k == K_PADOTH  ? "Other"
            : k == K_LEDS    ? "Lights"
            : k == K_STRINGS ? "Strings"
            : k == K_INST    ? "Instrument"
@@ -208,8 +222,16 @@ static void knob_text(int k, char *b)
         const char *n = OM_NOTE_NAME[v];
         while ((*b++ = *n++))
             ;
-    } else if (k == K_PADTYPE) {
-        const char *n = v ? OM_TYPE_NAME[v] : "maj";
+    } else if (cat_of(k) >= 0) {                /* each family's box: the chord now, if it is in that
+                                                  family, else the family's first chord */
+        const uint8_t *list = CATS[cat_of(k)];
+        int len = CAT_LEN[cat_of(k)], i, t = list[0];
+        for (i = 0; i < len; i++)
+            if (list[i] == v) {
+                t = v;
+                break;
+            }
+        const char *n = t ? OM_TYPE_NAME[t] : "maj";
         while ((*b++ = *n++))
             ;
     } else if (k == K_LEDS) {                    /* On: the keys, and the unlit buttons glow; Keys: no glow */
@@ -253,7 +275,7 @@ static void knob_set(int k, int v)
     if (k < P_NPARAMS) {
         proj.par[k] = (int16_t)v;
         om_set(k, v);
-    } else if (k == K_PADROOT || k == K_PADTYPE) {
+    } else if (k == K_PADROOT || cat_of(k) >= 0) {
         if (k == K_PADROOT)
             proj.pad_root[ui.pad_sel] = (uint8_t)v;
         else
@@ -307,6 +329,37 @@ static void turn(int role, int k, int32_t e)
         return;
     knob_range(k, &lo, &hi);
     knob_set(k, knob_get(k) + accel(role, e, hi - lo));
+}
+
+/* The Chords page's three type knobs (Maj, Min, Other): each walks the selected pad's type through
+ * its family's list, the list the popup shows. The chord not being in the family, the knob enters it
+ * at an end — forward takes the family's first, back its last. */
+static void set_pad_type(uint8_t v)
+{
+    proj.pad_type[ui.pad_sel] = v;
+    if (ui.pad == (int8_t)ui.pad_sel) {         /* the pad being edited is the one sounding */
+        ui.type = v;
+        om_chord(ui.root, ui.type);
+    }
+    mark_dirty();
+}
+static void cat_turn(int cat, int32_t e)
+{
+    const uint8_t *list = CATS[cat];
+    int len = CAT_LEN[cat], type = proj.pad_type[ui.pad_sel], i, idx = -1;
+    for (i = 0; i < len; i++)
+        if (list[i] == type) {
+            idx = i;
+            break;
+        }
+    int steps = accel(EN_K1 + cat + 1, e, len);
+    int nidx;
+    if (idx < 0)
+        nidx = e > 0 ? 0 : len - 1;
+    else {
+        nidx = ((idx + steps) % len + len) % len;
+    }
+    set_pad_type(list[nidx]);
 }
 
 /* ------------------------------------------------------------- chords --- */
@@ -717,7 +770,18 @@ static void input(void)
         }
         for (i = 0; i < 4; i++)
             if ((e = plat_enc(EN_K1 + (int)i)) != 0) {
-                turn(EN_K1 + (int)i, VIEW_KNOB[ui.view][i], e);
+                int k = VIEW_KNOB[ui.view][i];
+                if (cat_of(k) >= 0)
+                    cat_turn(cat_of(k), e);
+                else
+                    turn(EN_K1 + (int)i, k, e);
+                if (ui.view == V_PADS) {        /* the list pops up while the knob turns */
+                    ui.popup_knob = (int8_t)i;
+                    ui.popup_until = plat_ms() + 1000u;
+                    ui.root = proj.pad_root[ui.pad_sel];  /* the edit moves the chord at once; the */
+                    ui.type = proj.pad_type[ui.pad_sel];  /* chord voice rings only while held */
+                    sound_chord();
+                }
                 ui.touched = (int8_t)i;
                 ui.touch_until = plat_ms() + 1200u;
             }
@@ -856,7 +920,7 @@ static void draw_strings(int32_t y0, int32_t h)
     for (s = 0; s < OM_NSTR; s++) {
         float lv = om_str_level[s];
         int t = (int)(lv * 16.0f + 0.5f), x = 9 + s * 14, w = 1 + (int)(lv * 4.0f + 0.3f);
-        uint16_t c = mix(K_HARP_T, K_HARP, t > 16 ? 16 : t);
+        uint16_t c = mix(mix(K_HARP_T, K_HARP, 8), K_HARP, t > 16 ? 16 : t);   /* a brighter floor: the quiet strings still read */
         int amp = (int)(lv * 3.0f), y;
         if (amp && (ui.frame & 1u))
             amp = -amp;
@@ -909,33 +973,101 @@ static void draw_pads(int32_t y0)
     }
 }
 
-/* one row of chord labels, off the rhythm page, much taller: each stands as a dark piano key over a
- * white bed, grouped 3-2-3-2-1; the whole name stands up in the key, one letter a line ("Csus4" top
- * to bottom), the lines as close as they fit; the strings above are smaller to make the room */
+/* one row of chord labels, off the rhythm page, much taller: a real piano keyboard -- the white bed
+ * fills the row edge to edge, level with the knob box below; the fine lines between the white keys
+ * run through it, and where no black key falls (B-C and E-F) the seam stands a touch wider, so the
+ * row reads as a keyboard; the eleven labels stand as the dark keys where the piano's black keys sit
+ * -- grouped 3-2-3-2-1 -- and the whole name stands up in the key, one letter a line ("Csus4" top to
+ * bottom), the lines as close as they fit; the strings above are smaller to make the room */
 static void draw_pads_tall(int32_t y0, int32_t h)
 {
-    int bed = 12, keyH = h - bed, p;           /* the white-key bed the dark keys stand on */
-    cv_rect(14, y0 + keyH, 212, bed, K_WHITE);
+    /* the keyboard: 16 white keys over the bed, F to G -- the bare E at the left end went, its space
+     * given to the keys, which are a touch wider now. The black keys sit on the seams between the
+     * white keys -- F# G# A# | C# D# | F# G# A# | C# D# | F# -- the 3-2-3-2-1 grouping; the seams with
+     * no black key (B-C, E-F) are where the wider dividing lines go */
+    static const uint8_t BK[NPADS] = {1, 2, 3, 5, 6, 8, 9, 10, 12, 13, 15};
+    static const uint8_t NAT[4] = {4, 7, 11, 14};
+    int bed = 12, keyH = h - bed, p, i;
+    cv_rect(4, y0, 232, h, K_WHITE);                    /* the white keyboard, edge to edge with the box below */
+    for (i = 1; i <= 15; i++)                           /* the fine lines between the white keys */
+        cv_rect(4 + (int32_t)(i * 232 / 16), y0, 1, h, K_BG);
+    for (i = 0; i < 4; i++)                             /* the natural seams: B-C and E-F, a touch wider */
+        cv_rect(4 + (int32_t)(NAT[i] * 232 / 16), y0, 2, h, K_BG);
     for (p = 0; p < NPADS; p++) {
         char t[12];
-        int32_t x = 14 + p * 18 + ((p >= 3) + (p >= 5) + (p >= 8) + (p >= 10)) * 4;   /* grouped 3-2-3-2-1, as the keys are */
+        int32_t x = 4 + (int32_t)(BK[p] * 232 / 16) - 6;   /* the dark key, centred on its seam */
         int on = ui.pad == p, sel = ui.view == V_PADS && ui.pad_sel == p, hot = on || sel;
-        int n, pitch, i;
+        int n, pitch;
         if (sel)
-            cv_round(x - 2, y0 - 2, 20, keyH + 2, 5, K_CHORD);       /* the key being edited: a teal ring */
-        cv_round(x, y0, 16, keyH, 3, hot ? K_CHORD : K_KEY_E);       /* the key's lit edge */
-        cv_round(x + 1, y0 + 1, 14, keyH - 2, 2, on ? K_CHORD : (hot ? K_CHORD_T : K_KEY));
+            cv_round(x - 2, y0 - 2, 17, keyH + 2, 5, K_CHORD);       /* the key being edited: a teal ring */
+        cv_round(x, y0, 13, keyH, 2, hot ? K_CHORD : K_KEY_E);       /* the key's lit edge */
+        cv_round(x + 1, y0 + 1, 11, keyH - 2, 1, on ? K_CHORD : (hot ? K_CHORD_T : K_KEY));
         chord_name(proj.pad_root[p], proj.pad_type[p], t);
         n = str_len_(t);
-        pitch = (keyH - 6) / n;                    /* the name's letters, as close as the key takes */
-        if (pitch > 12)
-            pitch = 12;
-        {
-            int32_t y = y0 + (keyH - ((n - 1) * pitch + 12)) / 2;
+        {   /* the name stands up in the key, one letter a line: the bigger face for the short
+             * names most chords carry, the small face when a name runs long (sus4, maj9 ...) */
+            const felucca_font_t *f = n <= 3 ? &FONT_S : &FONT_XS;
+            pitch = (keyH - 4) / n;
+            if (pitch > (int)f->h)
+                pitch = (int)f->h;
+            int32_t y = y0 + (keyH - ((n - 1) * pitch + (int)f->h)) / 2;
             for (i = 0; i < n; i++) {
                 char c[2] = {t[i], 0};
-                text_c(x + 8, y + i * pitch, &FONT_XS, c, on ? K_WHITE : K_TEXT);
+                text_c(x + 6, y + i * pitch, f, c, on ? K_WHITE : K_TEXT);
             }
+        }
+    }
+}
+
+/* The chord-edit list: when a Chords-page knob turns, its choices appear as a grid panel over the
+ * strings and the keyboard, the current choice lit. It stays while the knob turns, a moment after. */
+static void draw_pad_popup(void)
+{
+    char items[16][8];
+    int knob = ui.popup_knob, n = 0, sel = -1, i;
+    const char *title;
+    if (knob == 0) {                                /* the root: the twelve keys, C to B */
+        title = "ROOT";
+        n = 12;
+        for (i = 0; i < 12; i++) {
+            const char *nm = OM_NOTE_NAME[i];
+            int k = 0;
+            while (k < 7 && *nm)
+                items[i][k++] = *nm++;
+            items[i][k] = 0;
+        }
+        sel = proj.pad_root[ui.pad_sel];
+    } else {
+        int cat = cat_of(VIEW_KNOB[V_PADS][knob]);
+        const uint8_t *list = CATS[cat];
+        int len = CAT_LEN[cat], type = proj.pad_type[ui.pad_sel];
+        title = cat == 0 ? "MAJOR" : cat == 1 ? "MINOR" : "OTHER";
+        n = len;
+        for (i = 0; i < len; i++) {
+            int t = list[i];
+            const char *nm = t ? OM_TYPE_NAME[t] : "maj";
+            int k = 0;
+            while (k < 7 && *nm)
+                items[i][k++] = *nm++;
+            items[i][k] = 0;
+            if (t == type)
+                sel = i;
+        }
+    }
+    {
+        const felucca_font_t *f = &FONT_XS;
+        int rows = (n + 5) / 6, cols = (n + rows - 1) / rows;
+        int32_t px = 6, py = 34, pw = 228, ph = 106, th = f->h;
+        int32_t cw = pw / cols, chh = (ph - th - 4) / rows;
+        cv_round(px - 2, py - 2, pw + 4, ph + 4, 6, K_LINE);
+        cv_round(px, py, pw, ph, 5, K_PANEL);
+        text_c(120, py + 2, f, title, K_DIM);
+        for (i = 0; i < n; i++) {
+            int r = i / cols, c = i % cols;
+            int32_t cx = px + c * cw, cy = py + th + 4 + r * chh;
+            if (i == sel)
+                cv_round(cx + 2, cy + 1, cw - 4, chh - 2, 3, K_CHORD);
+            text_c(cx + cw / 2, cy + (chh - th) / 2, f, items[i], i == sel ? K_WHITE : K_TEXT);
         }
     }
 }
@@ -954,6 +1086,8 @@ static void draw_main(void)
                    (uint32_t)ui.prog << 16);
     if (ui.view == V_RHYTHM)
         h = hash(hash(h, om_playing ? om_step : 255u), (uint32_t)proj.par[P_RHYTHM]);
+    h = hash(h, (uint32_t)(ui.view == V_PADS && plat_ms() < ui.popup_until) |
+                   (uint32_t)(ui.popup_knob + 1) << 8);   /* the list opening and closing each redraw */
     if (h == ui.sig[1])
         return;
     ui.sig[1] = h;
@@ -967,7 +1101,17 @@ static void draw_main(void)
         const char *tn = OM_TYPE_NAME[ui.type];
         name[str_len_(name) - str_len_(tn)] = 0;        /* the root, big and high; the type beside it */
         x = cv_text(x, 0, &FONT_L, name, c);
-        cv_text(x + 2, 12, &FONT_B, tn, c);
+        x = cv_text(x + 2, 12, &FONT_B, tn, c);
+        if (ui.prog) {                             /* the progression browsed, small, right beside the
+                                                    * chord's name: user 1 after the factory default */
+            char t[10];
+            const char *p = "USER ";
+            int pk = 0;
+            while (*p)
+                t[pk++] = *p++;
+            itoa_u((uint32_t)ui.prog, t + pk);
+            cv_text(x + 10, 12, &FONT_XS, t, K_DIM);
+        }
         om_voicing(ui.root, ui.type, proj.par[P_TRANSPOSE], proj.par[P_OCTAVE], hp, cn, &bn);
         for (i = 0; i < OM_TYPE_NTONES[ui.type]; i++) {
             const char *n = OM_NOTE_NAME[cn[i] % 12];
@@ -979,22 +1123,14 @@ static void draw_main(void)
         notes[k] = 0;
         cv_text(240 - 12 - text_w(&FONT_S, notes), 10, &FONT_S, notes, K_DIM);
     }
-    if (ui.prog) {                               /* the user's progression browsed, small, under the
-                                                  * chord's name: user 1 after the factory default */
-        char t[10];
-        const char *p = "USER ";
-        int k = 0;
-        while (*p)
-            t[k++] = *p++;
-        itoa_u((uint32_t)ui.prog, t + k);
-        cv_text(12, 33, &FONT_XS, t, K_DIM);
-    }
     if (ui.view == V_RHYTHM) {
         draw_rhythm(48, 58);
         draw_pads(112);                           /* the rhythm page keeps the old format */
     } else {
-        draw_strings(46, 20);                     /* smaller: room for the tall labels below */
-        draw_pads_tall(75, 64);
+        draw_strings(38, 20);                     /* up, to make room for the taller labels below */
+        draw_pads_tall(68, 74);
+        if (ui.view == V_PADS && ui.popup_knob >= 0 && plat_ms() < ui.popup_until)
+            draw_pad_popup();                     /* the list, while the knob turns */
     }
     if (ui.saving) {                             /* the save popup: the user's number; picking: SAVE
                                                   * again saves, asking: OCT- no / OCT+ yes */
@@ -1092,8 +1228,8 @@ static void leds(void)
  * with its knobs; a knob's value as it turns; the chord a button (or MIDI) plays; play and stop; what a
  * button did (say). WHERE (the reader asks, or it has just started listening) is everything on the screen.
  * Nothing is built while no reader listens. */
-#define SP_NV (P_NPARAMS + 8)                  /* the values watched: the parameters, the button's root and type, lights,
-                                                * strings, the instrument, and the three touch knobs */
+#define SP_NV (P_NPARAMS + 10)                 /* the values watched: the parameters, the button's root and its three
+                                                * type families, lights, strings, the instrument, the touch knobs */
 static struct {
     uint32_t ctx;                              /* the page, hashed: a change is said */
     int32_t chord;                             /* the chord said last: button | root | type, -1 none */
@@ -1124,13 +1260,13 @@ static void sp_cat(const char *s)
     sp_buf[sp_n] = 0;
 }
 static int sp_knob_of(int i) { return i < P_NPARAMS ? i : K_PADROOT + (i - P_NPARAMS); }
-static void sp_knob(int k)                     /* "Voice 1 80", "Type minor 7" */
+static void sp_knob(int k)                     /* "Voice 1 80", "Maj major 7" */
 {
     char t[16];
     sp_cat(knob_name(k));
     sp_cat(" ");
-    if (k == K_PADTYPE) {
-        sp_cat(TYPE_SAID[knob_get(k)]);
+    if (cat_of(k) >= 0) {
+        sp_cat(TYPE_SAID[knob_get(k)]);        /* the type family: says its chord in words */
     } else {
         knob_text(k, t);
         sp_cat(t);
@@ -1274,9 +1410,13 @@ static void speak(void)
     }
     ch = sp_chord_now();
     if (changed >= 0) {
+        int k = sp_knob_of(changed);
         sp.chord = ch;                                /* (a root or a type turned: the readout says it) */
+        if (ui.view == V_PADS && ui.touched >= 0 && now < ui.touch_until &&
+            cat_of(VIEW_KNOB[V_PADS][ui.touched]) >= 0)
+            k = VIEW_KNOB[V_PADS][ui.touched];        /* which family knob turned: say that one */
         sp_n = 0;
-        sp_knob(sp_knob_of(changed));
+        sp_knob(k);
         ann_later(sp_buf, ANN_NOW, 120u, now);
         return;
     }
@@ -1318,7 +1458,7 @@ static void speak_dump(void)
                         proj.par[k] = (int16_t)x;
                     else if (k == K_PADROOT)
                         proj.pad_root[0] = (uint8_t)x;
-                    else if (k == K_PADTYPE)
+                    else if (cat_of(k) >= 0)
                         proj.pad_type[0] = (uint8_t)x;
                     else if (k == K_LEDS)
                         proj.leds = (uint8_t)x;

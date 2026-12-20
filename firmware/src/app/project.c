@@ -45,7 +45,7 @@ static int project_valid(void)
     if (proj.strings > 1u)                       /* (a project from before Strings has 0 here: Ring) */
         proj.strings = 0;
     if (proj.voice >= OM_NVOICE)                 /* (a project from before the instrument knob, or one
-                                                  * that cycled past the voices that now exist: Harp) */
+                                                  * that cycled past the voices that now exist: OMNI) */
         proj.voice = 0;
     if (proj.prog >= NPROGS)
         proj.prog = 0;

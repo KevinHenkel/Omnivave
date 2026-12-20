@@ -111,27 +111,35 @@ void om_param_text(int i, int v, char *b)
     itoa_s(v, b);
 }
 
-/* ---- the instruments (om_voice.h): voice 0 the harp's own waves and shimmer; the imported ones a
- * single-cycle wave each, or (Xyla) a one-shot sample played from its start at each pluck, at the
- * note's pitch. The ALGORITHM knob cycles them (om_voice / proj.voice). */
-const char *const OM_VOICE_NAME[OM_NVOICE] = {"Harp", "Banjo", "RMI", "DX RMI", "Xyla"};
+/* ---- the instruments (om_voice.h): voice 0 the harp's own waves and shimmer (OMNI); the imported ones
+ * a single-cycle wave each, or a one-shot sample played from its start at each pluck, at the note's
+ * pitch. The ALGORITHM knob cycles them (om_voice / proj.voice). */
+const char *const OM_VOICE_NAME[OM_NVOICE] = {"OMNI", "Banjo", "Tri", "RMI", "Reso", "Bell",
+                                              "Tri dot", "Popcorn", "Xylo"};
 
 typedef struct {
     const float *wave;             /* the single-cycle table (100 positions) a wave voice plays */
     const float *base, *mod;       /* voice 0's shimmer pair: x1 = base + mod*m; 0: x1 is the wave, tremoloed by m */
-    float shimmer;                 /* the tremolo's depth (the harp and the imported waves: full; Xyla's one-shot: none) */
+    float shimmer;                 /* the tremolo's depth (the harp and the imported waves: full; the one-shots: none) */
+    float gain;                    /* the voice's level trim: the dense wavetables sit lower, at the harp's energy */
     const int16_t *sample;         /* a one-shot sample voice, played at the note's pitch from its start */
     uint32_t slen;
     int sref;                      /* the sample's recorded note (MIDI) */
 } om_voice_t;
 
 static const om_voice_t VOICES[OM_NVOICE] = {
-    {OM_WAVE_HARP, OM_WAVE_HARP_BASE, OM_WAVE_HARP_MOD, 1.0f, 0, 0, 0},
-    {OM_WAVE_BANJO, 0, 0, 1.0f, 0, 0, 0},
-    {OM_WAVE_RMI, 0, 0, 1.0f, 0, 0, 0},
-    {OM_WAVE_DXRMI, 0, 0, 1.0f, 0, 0, 0},
-    {0, 0, 0, 0.0f, OM_SAMPLE_XYLA, (uint32_t)(sizeof OM_SAMPLE_XYLA / sizeof OM_SAMPLE_XYLA[0]),
-     OM_SAMPLE_XYLA_REF},
+    {OM_WAVE_HARP, OM_WAVE_HARP_BASE, OM_WAVE_HARP_MOD, 1.0f, 1.0f, 0, 0, 0},   /* OMNI: the harp's own waves */
+    {OM_WAVE_BANJO, 0, 0, 1.0f, 1.0f, 0, 0, 0},
+    {OM_WAVE_TRI, 0, 0, 1.0f, 0.85f, 0, 0, 0},
+    {OM_WAVE_RMI, 0, 0, 1.0f, 0.75f, 0, 0, 0},
+    {OM_WAVE_RESO, 0, 0, 1.0f, 0.77f, 0, 0, 0},
+    {OM_WAVE_BELL, 0, 0, 1.0f, 0.85f, 0, 0, 0},
+    {0, 0, 0, 0.0f, 1.0f, OM_SAMPLE_TRIDOT, (uint32_t)(sizeof OM_SAMPLE_TRIDOT / sizeof OM_SAMPLE_TRIDOT[0]),
+     OM_SAMPLE_TRIDOT_REF},
+    {0, 0, 0, 0.0f, 1.0f, OM_SAMPLE_POPCORN, (uint32_t)(sizeof OM_SAMPLE_POPCORN / sizeof OM_SAMPLE_POPCORN[0]),
+     OM_SAMPLE_POPCORN_REF},
+    {0, 0, 0, 0.0f, 1.0f, OM_SAMPLE_XYLO, (uint32_t)(sizeof OM_SAMPLE_XYLO / sizeof OM_SAMPLE_XYLO[0]),
+     OM_SAMPLE_XYLO_REF},
 };
 
 /* ------------------------------------------------------------- voicing --- */
@@ -693,7 +701,7 @@ static void render_strings(uint32_t n)
                     int i = (int)pos;
                     float f = pos - (float)i, a = (float)smp[i],
                           b = (float)smp[i + 1 < (int)slen ? i + 1 : (int)slen - 1];
-                    o = (a + (b - a) * f) * (1.0f / 32768.0f) * g * lvl;
+                    o = (a + (b - a) * f) * (1.0f / 32768.0f) * g * lvl * V->gain;
                     if (pos > (float)slen - 64.0f)        /* the tail fades, so the end is clean */
                         o *= ((float)slen - pos) * (1.0f / 64.0f);
                 }
@@ -730,7 +738,7 @@ static void render_strings(uint32_t n)
             y1 += c * (x1 - y1);
             y2 += c * (x2 - y2);
             g += 0.05f * (e - g);
-            o = (y1 * g1 + y2 * g2) * g;
+            o = (y1 * g1 + y2 * g2) * g * V->gain;
             mixl[j] += o * gl;
             mixr[j] += o * gr;
             send[j] += o;

@@ -101,10 +101,10 @@ tap SEL
 key b6 down
 key b6 up
 wait 300
-said Chords page, button 7: Root G, Type 7
+said Chords page, button 7: Root G, Maj 7, Min 7, Other 7
 spin K2 1
 wait 300
-said Type major 7
+said Maj 9
 # the chords just changed, so the next SAVE puts the slot's own pattern in it; SAVE again then asks,
 # and OCT- says no
 tap SAVE

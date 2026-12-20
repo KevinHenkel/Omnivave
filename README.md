@@ -1,19 +1,19 @@
-# FoMni for the M-VAVE FM-1
+# Omnivave for the M-VAVE FM-1
 
-FoMni turns your M-VAVE FM-1 into a chord harp, inspired by the Suzuki Omnichord. The 16 white
-keys are the strum plate: run a finger across them and they ring out the chord. The 11 black keys
-are the chord buttons. Under the strings, an organ-like chord and a bass hold the harmony, and the
-OM-84's ten rhythms can play them in time (auto bass sync).
+Omnivave is by Kevin Henkel — <https://github.com/KevinHenkel/Omnivave>. It turns your M-VAVE FM-1 into a chord
+harp, inspired by the Suzuki Omnichord. The 16 white keys are the strum plate: run a finger across them and they
+ring out the chord. The 11 black keys are the chord buttons. Under the strings, an organ-like chord and a bass
+hold the harmony, and the OM-84's ten rhythms can play them in time (auto bass sync).
 
 It's meant to be simple. There's one screen with four knobs a page, and no patterns to program.
 
-[![FoMni running on the FM-1 (watch on YouTube)](https://img.youtube.com/vi/pahaM6nzucE/maxresdefault.jpg)](https://www.youtube.com/watch?v=pahaM6nzucE)
+[![Omnivave running on the FM-1 (watch on YouTube)](https://img.youtube.com/vi/pahaM6nzucE/maxresdefault.jpg)](https://www.youtube.com/watch?v=pahaM6nzucE)
 
-![FoMni's screen: a C chord strummed](docs/img/screen-strum.png) ![A minor held](docs/img/screen-chord.png) ![The rhythm page](docs/img/screen-rhythm.png)
+![Omnivave's screen: a C chord strummed](docs/img/screen-strum.png) ![A minor held](docs/img/screen-chord.png) ![The rhythm page](docs/img/screen-rhythm.png)
 
-- **Try it in your browser** (no FM-1 needed): <https://charlesvestal.github.io/fm1-fomni/emu/>
-- **Install it** (Chrome or Edge, with the FM-1 plugged in): <https://charlesvestal.github.io/fm1-fomni/install/>
-- **Download the firmware file**: [releases](https://github.com/charlesvestal/fm1-fomni/releases)
+- **Try it in your browser** (no FM-1 needed): <https://KevinHenkel.github.io/Omnivave/emu/>
+- **Install it** (Chrome or Edge, with the FM-1 plugged in): <https://KevinHenkel.github.io/Omnivave/install/>
+- **Download the firmware file**: [releases](https://github.com/KevinHenkel/Omnivave/releases)
 
 Install at your own risk, though it's hard to get stuck. The web installer can always put M-VAVE's
 firmware back, and an FM-1 that keeps crashing starts in a safe mode.
@@ -63,7 +63,7 @@ MIDI comes in over USB and the TRS jack, and goes out over USB. The FM-1's jack 
   key's note holds its chord button until the note ends. A foot controller can change the chords this way.
 - When MIDI clock comes in, the rhythm follows it, along with start and stop. The screen shows EXT for the tempo.
 - MIDI out is on by default, and you can turn it off on the Setup page. The strings go out on channel 1, the
-  chord on 2, the bass on 3 and the drums on 10. When the rhythm runs on its own tempo, FoMni also sends clock,
+  chord on 2, the bass on 3 and the drums on 10. When the rhythm runs on its own tempo, Omnivave also sends clock,
   start and stop.
 
 The drums on channel 10:
@@ -78,7 +78,7 @@ The drums on channel 10:
 
 ### Screen reader
 
-FoMni-1 tells [FM-1 Screen Reader](https://charlesvestal.github.io/fm1-reader/) what its screen shows, over
+Omnivave tells [FM-1 Screen Reader](https://charlesvestal.github.io/fm1-reader/) what its screen shows, over
 USB. You'll hear the page and its knobs, a knob's value as you turn it, the chord you play, play and stop, and
 what each button did. Open the page in Chrome with the FM-1 plugged in. It speaks with its own voice, or hands
 the text to your computer's screen reader.
@@ -99,11 +99,11 @@ same code for the browser.
 
 ## Credits
 
-The rhythms, waves, drum sounds and envelope shapes come from
-[Chordian](https://github.com/Jan125/pb.chordian), Jan125's OM-84 emulator (CC0). The platform
-(hardware layer, USB, update loader, storage, installer) is
-[Felucca](https://github.com/hugelton/Felucca)'s by Leo Kuroshita (Hügelton Instruments), by way of
-[X0X](https://github.com/charlesvestal/fm1-x0x). GPL-3.0-only; see [LICENSING.md](LICENSING.md).
+Omnivave is by Kevin Henkel — <https://github.com/KevinHenkel/Omnivave>. The rhythms, waves, drum sounds and
+envelope shapes come from [Chordian](https://github.com/Jan125/pb.chordian), Jan125's OM-84 emulator (CC0). The
+platform (hardware layer, USB, update loader, storage, installer) is [Felucca](https://github.com/hugelton/Felucca)'s
+by Leo Kuroshita (Hügelton Instruments), by way of [X0X](https://github.com/charlesvestal/fm1-x0x). GPL-3.0-only;
+see [LICENSING.md](LICENSING.md).
 
-Omnichord is a trademark of Suzuki. FoMni isn't affiliated with or endorsed by Suzuki, M-VAVE or
+Omnichord is a trademark of Suzuki. Omnivave isn't affiliated with or endorsed by Suzuki, M-VAVE or
 Hügelton Instruments.

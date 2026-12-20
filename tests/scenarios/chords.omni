@@ -74,16 +74,16 @@ tapkey b10
 spin K1 -2
 spin K2 -2
 expect padroot10 7
-expect padtype10 0
-# the Type knob reaches past the nine triads: sus2 is type 9, maj9 type 19, m9 the last (28)
-spin K2 9
-expect padtype10 9
-spin K2 10
 expect padtype10 19
+# the Maj knob walks the Maj family's list (major and dominant chords), wrapping past the ends
 spin K2 9
-expect padtype10 28
+expect padtype10 21
+spin K2 10
+expect padtype10 22
+spin K2 9
+expect padtype10 8
 spin K2 -28
-expect padtype10 0
+expect padtype10 19
 shot chords.png
 # it never saves by itself: a restart brings back what was saved last
 wait 5000
