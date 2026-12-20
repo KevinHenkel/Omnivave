@@ -102,7 +102,8 @@ X0X, and the installer can always put M-VAVE's own firmware back. Install at you
 <h2 id="playing">Playing</h2>
 <table aria-labelledby="playing">
 <tr><th scope="row">White keys</th><td>The strum plate. Each key plucks one string of the chord. As on the Omnichord, the keys go root, third and fifth, five times up, folded into an F#–F window, with one more root on top. Strings that are still ringing keep their notes when you change chords. To have them move to the new chord's notes, as on the Omnichord, set Strings to Follow on the Setup page.</td></tr>
-<tr><th scope="row">Black keys</th><td>The chord buttons: F C G, Dm Am, Em G7 E7, D7 Bb, A7. Hold ENV for the minor, LFO for the 7th, or both for the m7. To change any of them, use the Chords page (SEL).</td></tr>
+<tr><th scope="row">Black keys</th><td>The chord buttons: F C G, Dm Am, Em G7 E7, D7 Bb, A7; each plays its saved chord. To change any of them, use the Chords page (SEL).</td></tr>
+<tr><th scope="row">LFO · ENV</th><td>The LFO and Envelope pages.</td></tr>
 <tr><th scope="row">PLAY · REC</th><td>PLAY starts and stops the rhythm. REC turns on sync start, so the rhythm waits for your first chord.</td></tr>
 <tr><th scope="row">ARP</th><td>Turns on chord hold, so the chord keeps playing after you let go.</td></tr>
 <tr><th scope="row">OCT− · OCT+</th><td>Move the strum plate down or up an octave.</td></tr>
@@ -121,6 +122,8 @@ X0X, and the installer can always put M-VAVE's own firmware back. Install at you
   <li>The Sound page (<b>FX</b>) has Mix, how much of the echo blends in; Time, the delay time; Repeats, how many echoes come back, each one darker through a lowpass so they fade; and Width, the stereo spread. The drums stay dry.</li>
   <li>On the Chords page (<b>SEL</b>), you can change the chord on any black key. Press the key, then turn Root (KNOB 1) and Type (KNOB 2). KNOB 3 and 4 set Transpose and Octave.</li>
   <li>The Setup page (<b>GLO</b>) has Tune, MIDI out, Lights and Strings. With Lights on, the keys light up and the unlit buttons glow dimly so you can find them. With Keys, only the keys light. Off turns the lights off. Strings sets what ringing strings do when you change chords. With Ring, they keep their notes. With Follow, they move to the new chord's notes and keep ringing, as on the Omnichord.</li>
+  <li>The LFO page (<b>LFO</b>) wobbles the sound with a low-frequency oscillator: Shape (KNOB 1) sine, triangle or square, Rate (KNOB 2) its speed, Tremolo (KNOB 3) the level wobble and Vibrato (KNOB 4) the pitch wobble of the strings. The tremolo comes before the echo, so the echoes wobble with it.</li>
+  <li>The Envelope page (<b>ENV</b>) shapes the strings' attack: Attack (KNOB 1) swells the sound in (0 is instant, as before), Sustain (KNOB 2) is the harp's sustain, and Reverse (KNOB 3) ends each string with a hard cut instead of a fade.</li>
 </ul>
 <h2>MIDI</h2>
 <p>MIDI comes in over USB and the TRS jack, and goes out over USB. The FM-1's jack is input only.</p>

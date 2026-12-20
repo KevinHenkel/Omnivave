@@ -48,19 +48,26 @@ wait 300
 said Rhythm Rock 2
 tap FX
 wait 300
-# a chord button: its chord, at once, transposed as the screen shows (SELECT left it +2);
-# ENV held: the minor
+# a chord button: its chord, at once, transposed as the screen shows (SELECT left it +2)
 key b1 down
 wait 50
 said D major
 key b1 up
-press ENV
 key b2 down
 wait 50
-said A minor
+said A major
 key b2 up
-release ENV
 wait 100
+# the LFO and ENV keys open their pages, said with their knobs
+tap LFO
+wait 300
+said LFO page: Shape Sine, Rate 50, Tremolo 0, Vibrato 0
+tap ENV
+wait 300
+said Envelope page: Attack 0, Sustain 50, Reverse Off
+tap HOME
+wait 300
+said Play page: Voice 1 80, Voice 2 45, Sustain 50, Chord 60
 # the transport
 tap PLAY
 wait 50

@@ -43,6 +43,8 @@ enum {
     P_REVERB, P_SPACE, P_TUNE, P_CREV,                /* the delay's mix, the delay time, tune (cents),
                                                        * the delay's repeats (the drums are dry) */
     P_TRANSPOSE, P_OCTAVE, P_WIDTH, P_MIDI,           /* semitones, harp octave, stereo width, MIDI out */
+    P_LFO_SHAPE, P_LFO_RATE, P_LFO_TREM, P_LFO_VIB,   /* the LFO page: wave shape, rate, tremolo, vibrato */
+    P_ATTACK, P_REVERSE,                              /* the envelope page: attack swell, hard cut after the sustain */
     P_NPARAMS
 };
 typedef struct {

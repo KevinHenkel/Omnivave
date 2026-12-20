@@ -3,10 +3,12 @@
  * simulator includes it too.
  *
  *   white keys     the strum plate: each one plucks a string of the chord
- *   black keys     the chord buttons; hold ENV for the minor, LFO for the 7th, both for the m7
+ *   black keys     the chord buttons: each plays its saved chord
+ *   LFO ENV        the LFO and Envelope pages (their keys are page buttons)
  *   PLAY           the rhythm on / off (with SYNC START: it waits for the first chord)
  *   REC            SYNC START          ARP   CHORD HOLD          OCT- / OCT+   the plate's octave
- *   HOME SEQ FX SEL GLO   the pages: PLAY, RHYTHM, SOUND, CHORDS, SETUP (EDIT steps through them)
+ *   HOME SEQ FX SEL GLO LFO ENV   the pages: PLAY, RHYTHM, SOUND, CHORDS, SETUP, SETUP 2, LFO,
+ *                  Envelope (EDIT steps through them)
  *   SELECT         the rhythm page's tempo; elsewhere the transpose
  *   ALGORITHM      the instrument (OMNI, Banjo, Tri, RMI, Reso, Bell, Tri dot, Popcorn, Xylo),
  *                  on every page
@@ -18,8 +20,9 @@
  *                  while picking) — it saves the progression and the project (a dot in the header shows
  *                  unsaved changes) */
 
-enum { V_PLAY, V_RHYTHM, V_SOUND, V_PADS, V_SETUP, V_SETUP2, NVIEWS };
-static const char *const VIEW_NAME[NVIEWS] = {"Play", "Rhythm", "Sound", "Chords", "Setup", "Setup 2"};
+enum { V_PLAY, V_RHYTHM, V_SOUND, V_PADS, V_SETUP, V_SETUP2, V_LFO, V_ENV, NVIEWS };
+static const char *const VIEW_NAME[NVIEWS] = {"Play", "Rhythm", "Sound", "Chords", "Setup", "Setup 2", "LFO",
+                                              "Envelope"};
 /* the four knobs of each page: a parameter, or one of these. K_INST is the instrument the
  * ALGORITHM knob cycles on every page (not a page knob; the voices of om_voice.h). K_VEL and K_AT are
  * the Setup 2 page's touch knobs (MIDI keyboard velocity, aftertouch); K_KF (Follow) sits on the Setup
@@ -32,6 +35,8 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {K_PADROOT, K_PADMAJ, K_PADMIN, K_PADOTH},
     {P_TUNE, P_MIDI, K_KF, K_STRINGS},
     {K_VEL, K_AT, K_LEDS, K_NONE},
+    {P_LFO_SHAPE, P_LFO_RATE, P_LFO_TREM, P_LFO_VIB},   /* the LFO page: shape, rate, tremolo, vibrato */
+    {P_ATTACK, P_SUSTAIN, P_REVERSE, K_NONE},           /* the envelope page: attack, the harp sustain, reverse */
 };
 /* the three type knobs of the Chords page each walk one family of chord types: Maj (major and
  * dominant), Min (minor), Other (dim, aug, sus). The entries are type indices; the knob turns the
@@ -66,7 +71,7 @@ static const uint8_t BLACK_K[NPADS] = {1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25};
 
 static struct {
     uint8_t view;
-    uint32_t btn, keys, btn_used;
+    uint32_t btn, keys;
     uint32_t enc_t[NE];
     int8_t pad;                        /* the chord button sounding (or held), -1 none, -2 a chord from MIDI */
     uint8_t pad_sel;                   /* the chord button the CHORDS page edits */
@@ -367,15 +372,7 @@ static void sound_chord(void) { om_chord(ui.root, ui.type); }
 
 static void pad_down(int p)
 {
-    uint32_t b = ui.btn;
-    int type = proj.pad_type[p];
-    int mods = (b >> B_ENV & 1u) | (b >> B_LFO & 1u) << 1;
-    if (mods)                                    /* the OM's rows: minor, 7th, both: m7 */
-        type = mods == 1 ? CH_MIN : mods == 2 ? CH_7 : CH_M7;
-    if (mods & 1)
-        ui.btn_used |= 1u << B_ENV;
-    if (mods & 2)
-        ui.btn_used |= 1u << B_LFO;
+    int type = proj.pad_type[p];                 /* the saved chord: the LFO / ENV keys are pages now */
     if (ui.view == V_PADS)
         ui.pad_sel = (uint8_t)p;
     if (proj.hold && ui.pad == p && !ui.npads_down && ui.root == proj.pad_root[p] && ui.type == type) {
@@ -444,6 +441,8 @@ static void button(int b)
     case B_FX: set_view(V_SOUND); break;
     case B_SEL: set_view(V_PADS); break;
     case B_GLO: set_view(V_SETUP); break;
+    case B_LFO: set_view(V_LFO); break;
+    case B_ENV: set_view(V_ENV); break;
     case B_EDIT: set_view((ui.view + 1) % NVIEWS); break;
     case B_PLAY:
         if (om_playing) {
@@ -710,10 +709,9 @@ static void input(void)
         if (!(ch & m))
             continue;
         if (btn & m) {
-            ui.btn_used &= ~m;
             if (i == B_PLAY)                   /* transport on the press */
                 button((int)i);
-        } else if (!(ui.btn_used & m) && i != B_PLAY && i != B_ENV && i != B_LFO) {
+        } else if (i != B_PLAY) {              /* the page buttons: LFO and ENV open their pages */
             button((int)i);
         }
     }
@@ -1202,7 +1200,7 @@ static void draw_knobs(void)
 static void leds(void)
 {
     uint32_t b = 0, k = 0, i;
-    static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_SEQ, B_FX, B_SEL, B_GLO, B_GLO};
+    static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_SEQ, B_FX, B_SEL, B_GLO, B_GLO, B_LFO, B_ENV};
     b |= 1u << VIEW_BTN[ui.view];
     if (om_playing)
         b |= (om_step & 3u) < 2u ? 1u << B_PLAY : 0u;

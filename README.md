@@ -23,7 +23,8 @@ firmware back, and an FM-1 that keeps crashing starts in a safe mode.
 | | |
 |---|---|
 | White keys | The strum plate. Each key plucks one string of the chord. As on the Omnichord, each group of three keys is root, third and fifth, five groups up, folded into an F#–F window, with one more root on top. Strings that are still ringing keep their notes when you change chords. To have them move to the new chord's notes, as on the Omnichord, set Strings to Follow on the Setup page. |
-| Black keys | The chord buttons, F C G, Dm Am, Em G7 E7, D7 Bb and A7 at first. Hold **ENV** for the minor, **LFO** for the 7th, or both for the m7, like the Omnichord's three rows. |
+| Black keys | The chord buttons, F C G, Dm Am, Em G7 E7, D7 Bb and A7 at first; each plays its saved chord. |
+| LFO / ENV | The LFO and Envelope pages. |
 | PLAY | Starts and stops the rhythm. |
 | REC | Turns on SYNC START, so the rhythm waits for your first chord. |
 | ARP | Turns on CHORD HOLD, so the chord keeps playing after you let go. Press the same chord button again to stop it. |
@@ -49,6 +50,12 @@ Each page puts four values on KNOB 1–4. Press EDIT to step through the pages.
   buttons glow dimly so you can find them. With Keys, only the keys light. Off turns the lights off. Strings sets
   what ringing strings do when you change chords. With Ring, they keep their notes. With Follow, they move to the
   new chord's notes and keep ringing, as on the Omnichord.
+- The LFO page (**LFO**) wobbles the sound with a low-frequency oscillator: Shape (KNOB 1) sine, triangle or
+  square, Rate (KNOB 2) its speed, Tremolo (KNOB 3) the level wobble and Vibrato (KNOB 4) the pitch wobble of the
+  strings. The tremolo comes before the echo, so the echoes wobble with it.
+- The Envelope page (**ENV**) shapes the strings' attack: Attack (KNOB 1) swells the sound in (0 is instant, as
+  before), Sustain (KNOB 2) is the harp's sustain, and Reverse (KNOB 3) ends each string with a hard cut instead
+  of a fade.
 
 **Voice 1** is the Omnichord's shimmering harp, and **Voice 2** is its plain one. Mix them, and
 set how long the strings ring with **Sustain**.

@@ -1,33 +1,48 @@
-# chord buttons, the OM rows (ENV minor, LFO 7th, both m7), CHORD HOLD, SYNC START, saving
+# chord buttons (each plays its saved chord), the LFO / ENV pages, CHORD HOLD, SYNC START, saving
 wait 200
-# F (button 0), then ENV held: F minor; LFO: F7; both: Fm7
+# F (button 0) plays its saved chord whether ENV or LFO is held
 tapkey b0
 expect root 5
 expect type 0
 press ENV
 tapkey b0
 release ENV
-expect type 1
+expect type 0
 press LFO
 tapkey b0
 release LFO
-expect type 2
-press ENV
-press LFO
-tapkey b0
-release LFO
-release ENV
-expect type 4
-# a modifier used with a chord does not open its page
+expect type 0
+# the LFO and ENV keys open their pages
+tap LFO
+expect view 6
+tap ENV
+expect view 7
+tap HOME
 expect view 0
-# the strings follow the chord: F7 is F A Eb, F3 A3 Eb3 on strings 0..2 (Eb folded up to F#2..F3)
+# the page's knobs are its parameters: LFO shape, rate, tremolo, vibrato
+tap LFO
+spin K1 1
+expect par16 1
+spin K2 5
+expect par17 55
+spin K3 10
+expect par18 10
+spin K4 10
+expect par19 10
+# the envelope page: attack, the harp's sustain, reverse
+tap ENV
+spin K1 10
+expect par20 10
+spin K3 1
+expect par21 1
+spin K3 -1
+expect par21 0
+tap HOME
+# the strings follow the chord: F major is F A C, F3 A2 C3 on strings 0..2
 tapkey b0
-press LFO
-tapkey b0
-release LFO
 expect strnote0 53
 expect strnote1 45
-expect strnote2 51
+expect strnote2 48
 # without HOLD the chord stops when let go
 tapkey b1
 wait 400
