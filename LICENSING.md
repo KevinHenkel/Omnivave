@@ -29,10 +29,10 @@ your recipients its complete corresponding source under the same licence.
 ## Trademarks
 
 Omnichord is a trademark of Suzuki Musical Instrument Corporation, used here only to say what
-inspired FoMni. "Felucca" and "Hügelton Instruments" are names of Hügelton Instruments.
-"M-VAVE" and "FM-1" are trademarks of their respective owners. FoMni is independent firmware; it is
+inspired Omnivave. "Felucca" and "Hügelton Instruments" are names of Hügelton Instruments.
+"M-VAVE" and "FM-1" are trademarks of their respective owners. Omnivave is independent firmware; it is
 not affiliated with, endorsed by or supported by any of them.
 
 ## Radio
 
-FoMni never enables the Bluetooth / Wi-Fi radio of the hardware.
+Omnivave never enables the Bluetooth / Wi-Fi radio of the hardware.

@@ -1,4 +1,4 @@
-# Building FoMni
+# Building Omnivave
 
 The build makes three files in `build/`:
 
