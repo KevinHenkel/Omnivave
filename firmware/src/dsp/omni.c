@@ -66,7 +66,7 @@ static const om_param_t PARAMS[P_NPARAMS] = {
     {"Mix", 0, 100, 30}, {"Time", 0, 100, 55}, {"Tune", -50, 50, 0}, {"Repeats", 0, 100, 25},
     {"Transpose", -6, 6, 0}, {"Octave", -1, 1, 0}, {"Width", 0, 100, 60}, {"MIDI out", 0, 1, 1},
     {"Shape", 0, 2, 0}, {"Rate", 0, 100, 50}, {"Tremolo", 0, 100, 0}, {"Vibrato", 0, 100, 0},
-    {"Attack", 0, 100, 0}, {"Reverse", 0, 1, 0},
+    {"Attack", 0, 150, 0}, {"Reverse", 0, 100, 0},
 };
 
 const om_rhythm_t *om_rhythm(int i) { return &OM_RHYTHM[(unsigned)i < OM_NRHYTHM ? i : 0]; }
@@ -99,8 +99,10 @@ void om_param_text(int i, int v, char *b)
         s = OM_RHYTHM[v < 0 ? 0 : v % OM_NRHYTHM].name;
     else if (i == P_LFO_SHAPE)
         s = SHAPE[v < 0 ? 0 : v > 2 ? 2 : v];
-    else if (i == P_ABC || i == P_MIDI || i == P_REVERSE)
+    else if (i == P_ABC || i == P_MIDI)
         s = ONOFF[v ? 1 : 0];
+    else if (i == P_REVERSE && !v)
+        s = ONOFF[0];                         /* 0 is off; above it the knob sets the swell's length */
     if (s) {
         int k = 0;
         while (s[k] && k < 9) {
@@ -204,7 +206,7 @@ static int16_t par[P_NPARAMS];
 static float tunefac = 1.0f, v1, v2, cvol, rvol, sus_rate;
 /* the LFO (free-running, its phase 0..1) and the envelope page: tremolo and vibrato depths, the
  * strings' gain rise rate for the attack */
-static float lfo_ph, lfo_inc, trem_depth, vib_depth, atk_rate = 0.05f;
+static float lfo_ph, lfo_inc, trem_depth, vib_depth, atk_rate = 0.05f, rev_step = 1.0f;
 static float pan_l[OM_NSTR], pan_r[OM_NSTR];
 static int root, type;
 static uint8_t harp_n[OM_NSTR], chord_n[OM_NCHORD], bass_n;
@@ -240,7 +242,7 @@ static inline float adv(float pos, float inc)
 
 /* ---- harp strings */
 typedef struct {
-    float pos, inc, v, g, y1, y2, k, c, m, modamt;
+    float pos, inc, v, g, y1, y2, k, c, m, modamt, rv;
     uint16_t shim_off;
     uint8_t on, note;
 } str_t;
@@ -279,6 +281,12 @@ static void strum(int s, int vel)
     str_note(v, n);
     v->v = 0.06f + 0.94f * fm_powf((float)vel * (1.0f / 127.0f), 1.5f); /* velocity: the harder struck,
                                                 * the louder the pluck (127 is full) */
+    if (par[P_REVERSE]) {                         /* reverse: the note swells up from silence, then stops
+                                                    abruptly; rv counts the swell (negative: a normal note) */
+        v->rv = 0.0f;
+        v->g = 0.0f;
+    } else
+        v->rv = -1.0f;
     if (VOICES[voice].sample)
         v->pos = 0.0f;                            /* a one-shot: each pluck plays it from its start */
     {   /* the shimmer: less on the higher strings; each string its own phase (Chordian's offsets) */
@@ -528,8 +536,13 @@ static void apply(int p, int v)
         break;
     case P_LFO_TREM: trem_depth = (float)v * 0.01f; break;
     case P_LFO_VIB: vib_depth = (float)v * 0.0005f; break;   /* +-5 % of the pitch at full */
-    case P_ATTACK:                                /* 0: instant, as today; 100: a ~1 s swell */
-        atk_rate = 0.05f * (1.0f - (float)v * 0.01f) + (1.0f / OM_SR) * ((float)v * 0.01f);
+    case P_ATTACK:                                /* 0..150: ~20 ms to ~1.5 s, spread evenly (log); the
+          * rate is a one-pole per sample, ~95 % of the swell in T: rate = 3 / (T * SR) */
+        atk_rate = 0.0034014f * fm_exp2f(-(float)v * 0.041525f);
+        break;
+    case P_REVERSE:                               /* 0: off; above: the swell's length, 80 ms (tight) to
+          * 2 s (long); rev_step is the swell's progress per sample (0..1 over the swell) */
+        rev_step = 1.0f / (OM_SR * (0.08f + 1.92f * (float)v * 0.01f));
         break;
     default: break;
     }
@@ -684,20 +697,23 @@ static float mixl[BLK], mixr[BLK], send[BLK];
 
 /* ---- the LFO (the LFO page): free-running, one value per sample in -1..1. Tremolo wobbles the level
  * before the delay (render_chunk); vibrato wobbles the strings' pitch (render_strings). */
-static float lfo_buf[BLK];
+static float lfo_buf[BLK], lfo_lp = 0.0f;
 
 static void lfo_run(uint32_t n)
 {
     int shape = par[P_LFO_SHAPE];
     uint32_t j;
     for (j = 0; j < n; j++) {
-        float p = lfo_ph;
+        float p = lfo_ph, raw;
         lfo_ph += lfo_inc;
         if (lfo_ph >= 1.0f)
             lfo_ph -= 1.0f;
-        lfo_buf[j] = shape == 2 ? (p < 0.5f ? 1.0f : -1.0f)
-                    : shape == 1 ? (p < 0.5f ? 4.0f * p - 1.0f : 3.0f - 4.0f * p)
-                                 : fm_sinf(p * FM_TWO_PI);
+        raw = shape == 2 ? (p < 0.5f ? 1.0f : -1.0f)
+            : shape == 1 ? (p < 0.5f ? 4.0f * p - 1.0f : 3.0f - 4.0f * p)
+                         : fm_sinf(p * FM_TWO_PI);
+        lfo_lp += (1.0f / (OM_SR * 0.004f)) * (raw - lfo_lp); /* a ~4 ms one-pole: the square's edges
+         * fade into the tremolo and vibrato instead of clicking */
+        lfo_buf[j] = lfo_lp;
     }
 }
 
@@ -711,7 +727,7 @@ static void render_strings(uint32_t n)
     int s;
     for (s = 0; s < OM_NSTR; s++) {
         str_t *v = &str[s];
-        float pos = v->pos, y1 = v->y1, y2 = v->y2, e = v->v, g = v->g, c = v->c, m = v->m;
+        float pos = v->pos, y1 = v->y1, y2 = v->y2, e = v->v, g = v->g, c = v->c, m = v->m, rv = v->rv;
         const float inc = v->inc, gl = pan_l[s], gr = pan_r[s];
         uint32_t j;
         if (!v->on) {
@@ -732,7 +748,23 @@ static void render_strings(uint32_t n)
                     e = 0.0f;
                     break;
                 }
-                g += (g < e ? atk_rate : 0.05f) * (e - g);   /* the attack swells in (P_ATTACK) */
+                if (rv >= 0.0f) {                          /* a reverse note: it swells up over the swell's
+                                                           * length (P_REVERSE), then stops abruptly */
+                    rv += rev_step;
+                    if (rv < 1.0f)
+                        g = rv * e;                        /* e holds the note's velocity level */
+                    else {
+                        g -= (1.0f / OM_SR) / 0.002f;      /* the abrupt stop: a 2 ms gate, no click */
+                        if (g <= 0.0f) {
+                            g = 0.0f;
+                            e = 0.0f;
+                            v->on = 0;
+                            midi(0x80, v->note, 0);
+                            break;
+                        }
+                    }
+                } else
+                    g += (g < e ? atk_rate : 0.05f) * (e - g);   /* the attack swells in (P_ATTACK) */
                 {
                     int i = (int)pos;
                     float f = pos - (float)i, a = (float)smp[i],
@@ -745,28 +777,22 @@ static void render_strings(uint32_t n)
                 mixr[j] += o * gr;
                 send[j] += o;
                 pos += rate * (1.0f + vib_depth * lfo_buf[j]);   /* vibrato (P_LFO_VIB) */
-                e -= sus_rate * (0.34f + 8.5f * e * e * e);
-                if (e <= 0.0f) {
-                    e = 0.0f;
-                    if (par[P_REVERSE]) {              /* Reverse: the end is a hard gate, at the chord's
-                                                       * E_CUT rate, not the usual fade */
-                        g -= (1.0f / OM_SR) / 0.004f;
-                        if (g <= 0.0f) {
-                            g = 0.0f;
-                            v->on = 0;
-                            midi(0x80, v->note, 0);
-                            break;
-                        }
-                    } else if (g < 1e-4f) {
+                if (rv < 0.0f) {                       /* a normal note decays; a reverse note does not */
+                    e -= sus_rate * (0.34f + 8.5f * e * e * e);
+                    if (e <= 0.0f && g < 1e-4f) {
+                        e = 0.0f;
                         v->on = 0;
                         midi(0x80, v->note, 0);
                         break;
                     }
+                    if (e < 0.0f)
+                        e = 0.0f;
                 }
             }
             v->pos = pos;
             v->g = g;
             v->v = e;
+            v->rv = rv;
             om_str_level[s] = v->on ? e : 0.0f;
             continue;
         }
@@ -782,36 +808,45 @@ static void render_strings(uint32_t n)
             x1 = V->base ? wave(V->base, pos) + wave(V->mod, pos) * m : x2 * (1.0f + m);
             y1 += c * (x1 - y1);
             y2 += c * (x2 - y2);
-            g += (g < e ? atk_rate : 0.05f) * (e - g);   /* the attack swells in (P_ATTACK) */
+            if (rv >= 0.0f) {                          /* a reverse note: it swells up over the swell's
+                                                       * length (P_REVERSE), then stops abruptly */
+                rv += rev_step;
+                if (rv < 1.0f)
+                    g = rv * e;                        /* e holds the note's velocity level */
+                else {
+                    g -= (1.0f / OM_SR) / 0.002f;      /* the abrupt stop: a 2 ms gate, no click */
+                    if (g <= 0.0f) {
+                        g = 0.0f;
+                        e = 0.0f;
+                        v->on = 0;
+                        midi(0x80, v->note, 0);
+                        break;
+                    }
+                }
+            } else {
+                g += (g < e ? atk_rate : 0.05f) * (e - g);   /* the attack swells in (P_ATTACK) */
+                e -= sus_rate * (0.34f + 8.5f * e * e * e);
+                if (e <= 0.0f) {
+                    e = 0.0f;
+                    if (g < 1e-4f) {
+                        v->on = 0;
+                        midi(0x80, v->note, 0);
+                        break;
+                    }
+                }
+            }
             o = (y1 * g1 + y2 * g2) * g * V->gain;
             mixl[j] += o * gl;
             mixr[j] += o * gr;
             send[j] += o;
             pos = adv(pos, inc * (1.0f + vib_depth * lfo_buf[j]));   /* vibrato (P_LFO_VIB) */
-            e -= sus_rate * (0.34f + 8.5f * e * e * e);
-            if (e <= 0.0f) {
-                e = 0.0f;
-                if (par[P_REVERSE]) {              /* Reverse: the end is a hard gate, at the chord's
-                                                   * E_CUT rate, not the usual fade */
-                    g -= (1.0f / OM_SR) / 0.004f;
-                    if (g <= 0.0f) {
-                        g = 0.0f;
-                        v->on = 0;
-                        midi(0x80, v->note, 0);
-                        break;
-                    }
-                } else if (g < 1e-4f) {
-                    v->on = 0;
-                    midi(0x80, v->note, 0);
-                    break;
-                }
-            }
         }
         v->pos = pos;
         v->y1 = fm_flush(y1);
         v->y2 = fm_flush(y2);
         v->v = e;
         v->g = g;
+        v->rv = rv;
         v->c = c;
         v->m = m;
         om_str_level[s] = v->on ? e : 0.0f;
