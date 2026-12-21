@@ -275,6 +275,7 @@ static void fm1_main(void)
     om_init();
     project_load();                                 /* defaults when nothing (or another format) is saved */
     prog_load();                                    /* the chord progressions (same) */
+    patch_load();                                   /* the patches (same) */
     project_apply();
     audio_init();
     usb_start();

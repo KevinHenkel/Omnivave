@@ -6,7 +6,10 @@
  *   black keys     the chord buttons: each plays its saved chord
  *   LFO ENV        the LFO and Envelope pages (their keys are page buttons)
  *   PLAY           the rhythm on / off (with SYNC START: it waits for the first chord)
- *   REC            SYNC START          ARP   CHORD HOLD          OCT- / OCT+   the plate's octave
+ *   REC            patch save: the engine's settings into the patch KNOB 4 browses; on the rhythm page
+ *                  it is SYNC START instead (the rhythm waits for the first chord). Over a patch already
+ *                  in use it asks first — press REC again to confirm
+ *   ARP            CHORD HOLD          OCT- / OCT+   the plate's octave
  *   HOME SEQ FX SEL GLO LFO ENV   the pages: PLAY, RHYTHM, SOUND, CHORDS, SETUP, SETUP 2, LFO,
  *                  Envelope (EDIT steps through them)
  *   SELECT         the rhythm page's tempo; elsewhere the transpose
@@ -26,10 +29,12 @@ static const char *const VIEW_NAME[NVIEWS] = {"Play", "Rhythm", "Sound", "Chords
 /* the four knobs of each page: a parameter, or one of these. K_INST is the instrument the
  * ALGORITHM knob cycles on every page (not a page knob; the voices of om_voice.h). K_VEL and K_AT are
  * the Setup 2 page's touch knobs (MIDI keyboard velocity, aftertouch); K_KF (Follow) sits on the Setup
- * page and K_LEDS (Lights) on Setup 2 -- they swapped places */
-enum { K_PADROOT = 100, K_PADMAJ, K_PADMIN, K_PADOTH, K_LEDS, K_STRINGS, K_INST, K_VEL, K_AT, K_KF, K_NONE };
+ * page and K_LEDS (Lights) on Setup 2 -- they swapped places. K_PATCH is the patch the home page's
+ * fourth knob browses (REC saves into it) */
+enum { K_PADROOT = 100, K_PADMAJ, K_PADMIN, K_PADOTH, K_LEDS, K_STRINGS, K_INST, K_VEL, K_AT, K_KF, K_PATCH,
+       K_NONE };
 static const uint8_t VIEW_KNOB[NVIEWS][4] = {
-    {P_VOICE1, P_VOICE2, P_SUSTAIN, P_CHORD},
+    {P_VOICE1, P_VOICE2, P_CHORD, K_PATCH},           /* the home page: the harp's levels, the patch browsed */
     {P_RHYTHM, P_TEMPO, P_RHYVOL, P_ABC},
     {P_REVERB, P_SPACE, P_CREV, P_WIDTH},
     {K_PADROOT, K_PADMAJ, K_PADMIN, K_PADOTH},
@@ -81,6 +86,7 @@ static struct {
     uint8_t dirty;                     /* the project changed since the last save */
     uint8_t saving;                    /* the save popup is up: PRESETS picks the slot, SAVE again saves */
     uint8_t save_ask;                  /* the popup asks first: the slot holds its own pattern (OCT+ yes, OCT- no) */
+    uint8_t patch_ask;                 /* REC over a patch already in use asks first: REC again confirms */
     uint8_t save_slot;                 /* the slot the popup shows (1..98 inside; screen and reader
                                         * call it by its user number, the same) */
     uint8_t prog;                      /* the chord progression browsed (0 = the factory default one) */
@@ -188,6 +194,8 @@ static int knob_get(int k)
         return proj.aftertouch;
     if (k == K_KF)
         return proj.keyfollow;
+    if (k == K_PATCH)
+        return proj.patch;
     return 0;
 }
 static void knob_range(int k, int *lo, int *hi)
@@ -196,9 +204,9 @@ static void knob_range(int k, int *lo, int *hi)
         *lo = om_param_info(k)->lo;
         *hi = om_param_info(k)->hi;
     } else {
-        *lo = 0;
+        *lo = k == K_PATCH ? 1 : 0;
         *hi = k == K_PADROOT ? 11 : cat_of(k) >= 0 ? CH_NTYPES - 1 : k == K_LEDS ? 2 : k == K_STRINGS ? 1
-                                                                                                         : k == K_INST ? OM_NVOICE - 1 : k == K_VEL ? 1 : k == K_AT ? 1 : k == K_KF ? 4
+                                                                                                         : k == K_INST ? OM_NVOICE - 1 : k == K_VEL ? 1 : k == K_AT ? 1 : k == K_KF ? 4 : k == K_PATCH ? NPATCHES
                                                                                                                        : 0;
     }
 }
@@ -216,6 +224,7 @@ static const char *knob_name(int k)
            : k == K_VEL     ? "Velocity"
            : k == K_AT      ? "Aftertouch"
            : k == K_KF      ? "Follow"
+           : k == K_PATCH   ? "Patch"
                             : "";
 }
 static void knob_text(int k, char *b)
@@ -264,6 +273,8 @@ static void knob_text(int k, char *b)
             while ((*b++ = *n++))
                 ;
         }
+    } else if (k == K_PATCH) {                    /* the patch browsed: its number */
+        itoa_u((uint32_t)v, b);
     } else {
         b[0] = 0;
     }
@@ -309,6 +320,10 @@ static void knob_set(int k, int v)
                                                   * down from 2 lands on Off */
             v = knob_get(k) < 1 ? 2 : 0;
         proj.keyfollow = (uint8_t)v;
+    } else if (k == K_PATCH) {
+        proj.patch = (uint8_t)v;
+        patch_recall((int)v);                    /* the browsed patch's settings become the engine's */
+        ui.patch_ask = 0;                        /* the target moved: any overwrite question drops */
     }
     mark_dirty();
 }
@@ -333,6 +348,11 @@ static void turn(int role, int k, int32_t e)
     if (!e || k == K_NONE)
         return;
     knob_range(k, &lo, &hi);
+    if (k == K_PADROOT) {                         /* the root loops: past B it is C again, below C is B */
+        int n = hi - lo + 1, v = (knob_get(k) + (int)e - lo) % n;
+        knob_set(k, (v < 0 ? v + n : v) + lo);
+        return;
+    }
     knob_set(k, knob_get(k) + accel(role, e, hi - lo));
 }
 
@@ -421,8 +441,23 @@ static void save_slot_now(void)                 /* the popup's slot, saved: its 
     proj.prog = ui.prog;
     if (prog_capture((int)ui.save_slot) == 0 && project_save() == 0) {
         ui.dirty = 0;
-        t[0] = 'U'; t[1] = 'S'; t[2] = 'E'; t[3] = 'R'; t[4] = ' ';
-        itoa_u((uint32_t)ui.save_slot, t + 5);
+        t[0] = 'P'; t[1] = 'A'; t[2] = 'T'; t[3] = ' ';
+        itoa_u((uint32_t)ui.save_slot, t + 4);
+        say("SAVED", t);
+    } else {
+        warn("NOT SAVED", "FLASH ERROR");
+    }
+}
+
+static void patch_save_now(void)             /* the patch browsed, saved into its slot */
+{
+    char t[12];
+    if (patch_capture((int)proj.patch) == 0) {
+        const char *p = "PATCH ";
+        int k = 0;
+        while (*p)
+            t[k++] = *p++;
+        itoa_u((uint32_t)proj.patch, t + k);
         say("SAVED", t);
     } else {
         warn("NOT SAVED", "FLASH ERROR");
@@ -434,6 +469,9 @@ static void button(int b)
     if (ui.saving && b != B_SAVE && b != B_OCTDN && b != B_OCTUP) {
         ui.saving = 0;                          /* any other button: the popup closes, then its own act */
         ui.save_ask = 0;
+    }
+    if (ui.patch_ask && b != B_REC) {
+        ui.patch_ask = 0;                       /* any other button: the question steps away, then its own act */
     }
     switch (b) {
     case B_HOME: set_view(V_PLAY); break;
@@ -459,11 +497,23 @@ static void button(int b)
         }
         break;
     case B_REC:
-        proj.sync = (uint8_t)!proj.sync;
-        if (!proj.sync)
-            ui.armed = 0;
-        say("SYNC START", proj.sync ? "ON" : "OFF");
-        mark_dirty();
+        if (ui.view == V_RHYTHM) {               /* SYNC START is the rhythm page's */
+            proj.sync = (uint8_t)!proj.sync;
+            if (!proj.sync)
+                ui.armed = 0;
+            say("SYNC START", proj.sync ? "ON" : "OFF");
+            mark_dirty();
+        } else {                                 /* elsewhere: REC saves the patch browsed */
+            if (ui.patch_ask) {                  /* REC again: the overwrite is confirmed */
+                ui.patch_ask = 0;
+                patch_save_now();
+            } else if (patch_custom((int)proj.patch)) {   /* the slot is in use: ask first */
+                ui.patch_ask = 1;
+                say("OVERWRITE PATCH", "ARE YOU SURE?");
+            } else {
+                patch_save_now();
+            }
+        }
         break;
     case B_ARP:
         proj.hold = (uint8_t)!proj.hold;
@@ -510,8 +560,8 @@ static void button(int b)
             ui.save_slot = ui.prog >= 1 ? ui.prog : 1;
             {
                 char t[12];
-                t[0] = 'U'; t[1] = 'S'; t[2] = 'E'; t[3] = 'R'; t[4] = ' ';
-                itoa_u((uint32_t)ui.save_slot, t + 5);
+                t[0] = 'P'; t[1] = 'A'; t[2] = 'T'; t[3] = ' ';
+                itoa_u((uint32_t)ui.save_slot, t + 4);
                 say("SAVE", t);
             }
         }
@@ -1081,7 +1131,7 @@ static void draw_main(void)
     for (s = 0; s < NPADS; s++)
         h = hash(h, proj.pad_root[s] | proj.pad_type[s] << 4);
     h = hash(h, (uint32_t)ui.saving | (uint32_t)ui.save_slot << 8 | (uint32_t)ui.save_ask << 15 |
-                   (uint32_t)ui.prog << 16);
+                   (uint32_t)ui.prog << 16 | (uint32_t)ui.patch_ask << 23);
     if (ui.view == V_RHYTHM)
         h = hash(hash(h, om_playing ? om_step : 255u), (uint32_t)proj.par[P_RHYTHM]);
     h = hash(h, (uint32_t)(ui.view == V_PADS && plat_ms() < ui.popup_until) |
@@ -1101,9 +1151,9 @@ static void draw_main(void)
         x = cv_text(x, 0, &FONT_L, name, c);
         x = cv_text(x + 2, 12, &FONT_B, tn, c);
         if (ui.prog) {                             /* the progression browsed, small, right beside the
-                                                    * chord's name: user 1 after the factory default */
+                                                    * chord's name: PAT 1 .. PAT 98 for the user's */
             char t[10];
-            const char *p = "USER ";
+            const char *p = "PAT ";
             int pk = 0;
             while (*p)
                 t[pk++] = *p++;
@@ -1130,11 +1180,21 @@ static void draw_main(void)
         if (ui.view == V_PADS && ui.popup_knob >= 0 && plat_ms() < ui.popup_until)
             draw_pad_popup();                     /* the list, while the knob turns */
     }
+    if (proj.par[P_TRANSPOSE]) {                   /* the transpose's own value, small, left under the
+                                                     chord's big name, even between it and the strings
+                                                     ("+1", "-2") */
+        char t[4];
+        int tv = proj.par[P_TRANSPOSE], k = 0;
+        t[k++] = tv > 0 ? '+' : '-';
+        t[k++] = (char)('0' + (tv < 0 ? -tv : tv));   /* the range is -6..6, one digit */
+        t[k] = 0;
+        cv_text(12, 26, &FONT_XS, t, K_DIM);
+    }
     if (ui.saving) {                             /* the save popup: the user's number; picking: SAVE
                                                   * again saves, asking: OCT- no / OCT+ yes */
         cv_round(34, 40, 172, 72, 6, K_LINE);
         cv_round(36, 42, 168, 68, 5, K_PANEL);
-        text_c(120, 46, &FONT_XS, ui.save_ask ? "OVERWRITE SAVED PRESET?" : "SAVE TO USER", K_DIM);
+        text_c(120, 46, &FONT_XS, ui.save_ask ? "OVERWRITE SAVED PRESET?" : "SAVE TO PAT", K_DIM);
         {
             char t[4];
             itoa_u((uint32_t)ui.save_slot, t);
@@ -1147,6 +1207,17 @@ static void draw_main(void)
             text_c(120, 98, &FONT_XS, "SAVE AGAIN TO SAVE", K_DIM);
         }
     }
+    if (ui.patch_ask) {                          /* REC over a patch already in use: REC again confirms */
+        cv_round(34, 40, 172, 72, 6, K_LINE);
+        cv_round(36, 42, 168, 68, 5, K_PANEL);
+        text_c(120, 46, &FONT_XS, "OVERWRITE PATCH?", K_DIM);
+        {
+            char t[4];
+            itoa_u((uint32_t)proj.patch, t);
+            text_c(120, 58, &FONT_L, t, K_TEXT);
+        }
+        text_c(120, 98, &FONT_XS, "PRESS REC AGAIN", K_CHORD);
+    }
     cv_blit(0, MAIN_Y);
 }
 
@@ -1154,6 +1225,17 @@ static void draw_knobs(void)
 {
     uint32_t h = hash(2166136261u, ui.view | (uint32_t)ui.touched << 8 | ui.pad_sel << 16), i;
     int now_touch = plat_ms() < ui.touch_until;
+    int hl = -1;                                  /* the Chords page: which family knob the chord's
+                                                   * type stands in (the box ringed in teal) */
+    if (ui.view == V_PADS) {
+        int c, j, t = proj.pad_type[ui.pad_sel];
+        for (c = 0; c < 3 && hl < 0; c++)
+            for (j = 0; j < CAT_LEN[c]; j++)
+                if (CATS[c][j] == t) {
+                    hl = c + 1;                    /* the family's knob is the page's second, third, fourth */
+                    break;
+                }
+    }
     for (i = 0; i < 4; i++)
         h = hash(h, (uint32_t)knob_get(VIEW_KNOB[ui.view][i]));
     h = hash(h, (uint32_t)now_touch);
@@ -1171,6 +1253,10 @@ static void draw_knobs(void)
             continue;
         if (i)
             cv_rect(x, 14, 1, KNB_H - 30, K_LINE);
+        if ((int)i == hl) {                        /* the box the current chord's family turns: a teal ring */
+            cv_round(x + 2, 4, 56, KNB_H - 10, 4, K_CHORD);
+            cv_round(x + 4, 6, 52, KNB_H - 14, 3, K_PANEL);
+        }
         knob_range(k, &lo, &hi);
         v = knob_get(k);
         text_c(cx, 6, &FONT_XS, knob_name(k), hot ? K_TEXT : K_DIM);
@@ -1226,8 +1312,8 @@ static void leds(void)
  * with its knobs; a knob's value as it turns; the chord a button (or MIDI) plays; play and stop; what a
  * button did (say). WHERE (the reader asks, or it has just started listening) is everything on the screen.
  * Nothing is built while no reader listens. */
-#define SP_NV (P_NPARAMS + 10)                 /* the values watched: the parameters, the button's root and its three
-                                                * type families, lights, strings, the instrument, the touch knobs */
+#define SP_NV (P_NPARAMS + 11)                 /* the values watched: the parameters, the button's root and its three
+                                                * type families, lights, strings, the instrument, the touch knobs, the patch */
 static struct {
     uint32_t ctx;                              /* the page, hashed: a change is said */
     int32_t chord;                             /* the chord said last: button | root | type, -1 none */
@@ -1288,6 +1374,12 @@ static void sp_screen(int all)
     if (ui.saving) {
         sp_cat(ui.save_ask ? "Save popup, overwrite user " : "Save popup, user ");
         itoa_u((uint32_t)ui.save_slot, t);
+        sp_cat(t);
+        return;
+    }
+    if (ui.patch_ask) {                          /* the overwrite question stands for the page while up */
+        sp_cat("Patch overwrite popup, are you sure? press REC again to confirm, patch ");
+        itoa_u((uint32_t)proj.patch, t);
         sp_cat(t);
         return;
     }
@@ -1379,7 +1471,7 @@ static void speak(void)
         sp_snap();                                    /* the buttons' new chords: not said as knob turns */
         sp_n = 0;
         if (ui.prog) {
-            sp_cat("User ");
+            sp_cat("PAT ");
             itoa_u((uint32_t)ui.prog, t);
             sp_cat(t);
         } else {
@@ -1392,7 +1484,7 @@ static void speak(void)
         char t[12];
         sp.slot = (int16_t)ui.save_slot;
         sp_n = 0;
-        sp_cat("User ");
+        sp_cat("PAT ");
         itoa_u((uint32_t)ui.save_slot, t);
         sp_cat(t);
         ann_say(sp_buf, 0, ANN_NOW);
@@ -1468,6 +1560,8 @@ static void speak_dump(void)
                         proj.aftertouch = (uint8_t)x;
                     else if (k == K_KF)
                         proj.keyfollow = (uint8_t)x;
+                    else if (k == K_PATCH)
+                        proj.patch = (uint8_t)x;
                     else
                         proj.strings = (uint8_t)x;
                     sp_n = 0;

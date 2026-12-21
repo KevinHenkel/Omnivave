@@ -60,7 +60,8 @@ expect chord_level 0
 expect pad -1
 tap ARP
 expect hold 0
-# SYNC START: PLAY waits for a chord
+# SYNC START: the rhythm page's REC; PLAY waits for a chord
+tap SEQ
 tap REC
 expect sync 1
 tap PLAY
@@ -74,6 +75,7 @@ expect armed 0
 key b3 up
 tap PLAY
 expect playing 0
+tap HOME
 # OCT+ moves the plate up
 tap OCT+
 expect par13 1
@@ -110,8 +112,10 @@ expect padroot10 9
 expect par12 0
 expect sync 0
 # the same changes again, then SAVE (the popup: SAVE again saves the free slot): they come back
-# after a restart
+# after a restart (REC's SYNC START is the rhythm page's: there first)
+tap SEQ
 tap REC
+tap HOME
 turn SELECT 2
 tap SEL
 tapkey b10

@@ -104,7 +104,7 @@ X0X, and the installer can always put M-VAVE's own firmware back. Install at you
 <tr><th scope="row">White keys</th><td>The strum plate. Each key plucks one string of the chord. As on the Omnichord, the keys go root, third and fifth, five times up, folded into an F#–F window, with one more root on top. Strings that are still ringing keep their notes when you change chords. To have them move to the new chord's notes, as on the Omnichord, set Strings to Follow on the Setup page.</td></tr>
 <tr><th scope="row">Black keys</th><td>The chord buttons: F C G, Dm Am, Em G7 E7, D7 Bb, A7; each plays its saved chord. To change any of them, use the Chords page (SEL).</td></tr>
 <tr><th scope="row">LFO · ENV</th><td>The LFO and Envelope pages.</td></tr>
-<tr><th scope="row">PLAY · REC</th><td>PLAY starts and stops the rhythm. REC turns on sync start, so the rhythm waits for your first chord.</td></tr>
+<tr><th scope="row">PLAY · REC</th><td>PLAY starts and stops the rhythm. REC saves the patch KNOB 4 browses; on the rhythm page REC turns on sync start, so the rhythm waits for your first chord.</td></tr>
 <tr><th scope="row">ARP</th><td>Turns on chord hold, so the chord keeps playing after you let go.</td></tr>
 <tr><th scope="row">OCT− · OCT+</th><td>Move the strum plate down or up an octave.</td></tr>
 <tr><th scope="row">SELECT</th><td>Sets the tempo.</td></tr>
@@ -117,7 +117,7 @@ X0X, and the installer can always put M-VAVE's own firmware back. Install at you
 <h2>The pages</h2>
 <p>Each page puts four values on KNOB 1–4. Press EDIT to step through the pages.</p>
 <ul class="pages">
-  <li>The Play page (<b>HOME</b>) has Voice 1, Voice 2, Sustain and Chord level.</li>
+  <li>The Play page (<b>HOME</b>) has Voice 1, Voice 2, Chord level, and KNOB 4 browses the patches: 20 slots of saved engine settings (instrument, voice levels, delay, envelope, LFO); each turn recalls one, and REC saves the engine's settings into the patch browsed.</li>
   <li>The Rhythm page (<b>SEQ</b>) has Rhythm, Tempo, Drums level and Auto bass. With Auto bass on, the bass and chord play in time with the rhythm.</li>
   <li>The Sound page (<b>FX</b>) has Mix, how much of the echo blends in; Time, the delay time; Repeats, how many echoes come back, each one darker through a lowpass so they fade; and Width, the stereo spread. The drums stay dry.</li>
   <li>On the Chords page (<b>SEL</b>), you can change the chord on any black key. Press the key, then turn Root (KNOB 1) and Type (KNOB 2). KNOB 3 and 4 set Transpose and Octave.</li>

@@ -20,7 +20,8 @@
 /* flash map, OMNI (plat.h OBJ_*): the project at 0xFC000 (Felucca's FL_GLOB), the panel calibration at
  * 0xDC000 (Felucca's user-preset area), the chord progressions at 0xDE000 (the gap between the panel
  * object's end at 0xDFFFF and the update loader's staging area: nothing above 0xDFFFF: 0xE0000.. is
- * the loader's). The magic is X0X's, so a project is told apart by its own magic (project.c). */
+ * the loader's), the patches at 0x97000 (just above the firmware's end, clear of the sample slots
+ * 0xA0000..0xDBFFF). The magic is X0X's, so a project is told apart by its own magic (project.c). */
 typedef struct {
     uint32_t magic;
     uint16_t type, slot;
@@ -49,7 +50,8 @@ static uint32_t st_crc32(const void *p, uint32_t n)   /* zlib CRC-32, 4 bits per
 
 static uint32_t st_sector(uint32_t obj, uint32_t copy)  /* flash offset of copy A (0) / B (1) */
 {
-    uint32_t base = obj == OBJ_PANEL ? 0xDC000u : obj == OBJ_PROG ? 0xDE000u : 0xFC000u;
+    uint32_t base = obj == OBJ_PANEL ? 0xDC000u : obj == OBJ_PROG ? 0xDE000u : obj == OBJ_PATCH ? 0x97000u
+                                                                                                 : 0xFC000u;
     return base + copy * ST_SECTOR;
 }
 

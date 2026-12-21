@@ -3,7 +3,7 @@
 wait 200
 listen
 wait 100
-said Play page: Voice 1 80, Voice 2 45, Sustain 50, Chord 60. Chord C major. Rhythm Rock 1, tempo 116, stopped
+said Play page: Voice 1 80, Voice 2 45, Chord 60, Patch 1. Chord C major. Rhythm Rock 1, tempo 116, stopped
 # a page settles before it is said
 tap SEQ
 wait 300
@@ -33,7 +33,7 @@ wait 300
 said Instrument Banjo
 turn PRESET 1
 wait 300
-said User 1
+said PAT 1
 turn PRESET -1
 wait 300
 said Default progression
@@ -67,7 +67,7 @@ wait 300
 said Envelope page: Attack 0, Sustain 50, Reverse Off
 tap HOME
 wait 300
-said Play page: Voice 1 80, Voice 2 45, Sustain 50, Chord 60
+said Play page: Voice 1 80, Voice 2 45, Chord 60, Patch 1
 # the transport
 tap PLAY
 wait 50
@@ -80,6 +80,8 @@ tap ARP
 said CHORD HOLD ON
 tap ARP
 said CHORD HOLD OFF
+# REC is SYNC START on the rhythm page (elsewhere it saves the patch browsed)
+tap SEQ
 tap REC
 said SYNC START ON
 tap PLAY
@@ -88,21 +90,22 @@ tap PLAY
 said SYNC START CANCELLED
 tap REC
 said SYNC START OFF
+tap HOME
 tap OCT+
 wait 300
 said OCTAVE +1
 tap OCT-
 wait 300
 tap SAVE
-said SAVE USER 1
+said SAVE PAT 1
 turn PRESET 1
 wait 300
-said User 2
+said PAT 2
 turn PRESET -1
 wait 300
 tap SAVE
 wait 300
-said SAVED USER 1
+said SAVED PAT 1
 # the CHORDS page: the button pressed, then a knob on it
 tap SEL
 key b6 down
@@ -115,12 +118,12 @@ said Maj 9
 # the chords just changed, so the next SAVE puts the slot's own pattern in it; SAVE again then asks,
 # and OCT- says no
 tap SAVE
-said SAVE USER 1
+said SAVE PAT 1
 tap SAVE
 wait 300
-said SAVED USER 1
+said SAVED PAT 1
 tap SAVE
-said SAVE USER 1
+said SAVE PAT 1
 tap SAVE
 said OVERWRITE SAVED PRESET?
 tap OCT-

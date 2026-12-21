@@ -113,7 +113,7 @@ void om_midi_out(uint32_t st, uint32_t d1, uint32_t d2) { plat_midi_out(st >> 4 
 
 /* flash: one buffer per object, kept across a simulated reboot */
 static uint8_t store[OBJ_NOBJ][PLAT_STORE_MAX];
-static int store_len[OBJ_NOBJ] = {-1, -1};
+static int store_len[OBJ_NOBJ] = {-1, -1, -1, -1};
 static uint32_t store_writes;
 int plat_store_load(uint32_t obj, void *dst, uint32_t max)
 {
@@ -316,6 +316,7 @@ static void boot(void)
     om_init();
     project_load();
     prog_load();
+    patch_load();
     project_apply();
     lcd_fill(0, 0, 240, 240, 0);
     ui_init();
@@ -420,6 +421,8 @@ static int expect(const char *what, const char *val)
         got = ui.save_ask;
     else if (!strcmp(what, "prog"))
         got = ui.prog;
+    else if (!strcmp(what, "patch"))
+        got = proj.patch;
     else if (!strcmp(what, "voice"))
         got = proj.voice;
     else if (!strcmp(what, "store_writes"))

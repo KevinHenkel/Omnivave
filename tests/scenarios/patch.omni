@@ -1,0 +1,67 @@
+# patches: the home page's KNOB 4 browses them, each turn recalling one into the engine; REC elsewhere
+# saves the engine's settings into the browsed slot (on the rhythm page REC is SYNC START). REC over a
+# slot already in use asks first: press REC again to confirm
+wait 200
+listen
+expect patch 1
+# browse: K4 walks the slots, clamped at the ends
+spin K4 1
+expect patch 2
+spin K4 3
+expect patch 5
+spin K4 -40
+expect patch 1
+spin K4 19
+expect patch 20
+# patch 2: tune the engine (delay, envelope, LFO, the instrument), then REC saves it into the slot
+spin K4 -18
+expect patch 2
+tap FX
+spin K1 -10
+expect par8 20
+tap ENV
+spin K1 30
+expect par20 30
+tap LFO
+spin K1 2
+expect par16 2
+turn ALGO 1
+expect voice 1
+tap HOME
+tap REC
+said SAVED PATCH 2
+expect store_writes 1
+# patch 2 is now in use: REC over it asks first; another button steps away, REC again confirms
+tap FX
+spin K1 25
+expect par8 45
+tap HOME
+tap REC
+said OVERWRITE PATCH ARE YOU SURE?
+expect store_writes 1
+tap ARP
+expect store_writes 1
+tap REC
+said OVERWRITE PATCH ARE YOU SURE?
+tap REC
+said SAVED PATCH 2
+expect store_writes 2
+# it does not save by itself: a restart brings back the saved project, and browsing to patch 2
+# recalls what was saved into it
+reboot
+wait 100
+expect patch 1
+expect par8 30
+expect voice 0
+spin K4 1
+expect patch 2
+expect par8 45
+expect par20 30
+expect par16 2
+expect voice 1
+# REC on the rhythm page is still SYNC START, not a patch save
+tap SEQ
+tap REC
+said SYNC START ON
+expect sync 1
+expect store_writes 2

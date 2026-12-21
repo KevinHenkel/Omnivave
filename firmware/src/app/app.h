@@ -15,6 +15,7 @@
 #define NPROGS 99                        /* chord progressions: slot 1 (index 0) is the factory one, never saved
                                           * over; the other 98 are the user's */
 #define NPSLOTS (NPROGS - 1)             /* the user slots */
+#define NPATCHES 20                      /* patches: saved settings of the sound engine */
 
 typedef struct {
     uint32_t magic, format;
@@ -30,7 +31,9 @@ typedef struct {
     uint8_t velocity;                    /* MIDI note-on velocity scales the pluck (MIDI keyboard) */
     uint8_t aftertouch;                  /* MIDI channel pressure lowers the ringing strings' volume */
     uint8_t keyfollow;                   /* each played note also sounds this many white keys below (0 off) */
-    uint8_t rsv[7];                      /* room to grow: an older, shorter project loads (zeros here) */
+    uint8_t patch;                       /* the patch browsed (1..20): the home page's KNOB 4 (an older,
+                                          * shorter project has 0 here: patch 1) */
+    uint8_t rsv[6];                      /* room to grow: an older, shorter project loads (zeros here) */
 } project_t;
 
 extern project_t proj;
@@ -49,6 +52,18 @@ int prog_save(void);                     /* 0 = saved and verified */
 void prog_recall(int slot);              /* slot 0..98 into proj's pads */
 int prog_capture(int slot);              /* proj's pads into slot 1..98, saved; 0 = ok */
 int prog_custom(int slot);               /* slot 1..98: 1 if it holds its own pattern (not the factory's) */
+
+/* patches: saved settings of the sound engine -- the instrument, the harp's voice levels, the delay,
+ * the envelope and the LFO -- in 20 slots of their own flash object (OBJ_PATCH). Every slot starts as
+ * the factory settings. The home page's KNOB 4 browses them (each turn recalls one); REC saves the
+ * engine's current settings into the browsed slot (on the rhythm page REC is SYNC START). REC over a
+ * slot already in use asks first: press REC again to confirm. */
+void patch_load(void);                   /* 0 = loaded; else all slots hold the factory settings */
+void patch_recall(int slot);             /* slot 1..20 into the project and the engine */
+int patch_capture(int slot);             /* the project's engine settings into slot 1..20, saved; 0 = ok */
+int patch_custom(int slot);              /* slot 1..20: 1 if it holds settings other than the factory's
+                                         * (a slot starts as the factory settings, so this is the slot's
+                                         * own patch: REC over it asks first) */
 
 void ui_init(void);
 void ui_frame(void);
