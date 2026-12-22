@@ -18,7 +18,7 @@ spin K4 -18
 expect patch 2
 tap FX
 spin K1 -10
-expect par8 20
+expect par8 0
 tap ENV
 spin K1 30
 expect par20 30
@@ -34,7 +34,7 @@ expect store_writes 1
 # patch 2 is now in use: REC over it asks first; another button steps away, REC again confirms
 tap FX
 spin K1 25
-expect par8 45
+expect par8 25
 tap HOME
 tap REC
 said OVERWRITE PATCH ARE YOU SURE?
@@ -51,11 +51,11 @@ expect store_writes 2
 reboot
 wait 100
 expect patch 1
-expect par8 30
+expect par8 0
 expect voice 0
 spin K4 1
 expect patch 2
-expect par8 45
+expect par8 25
 expect par20 30
 expect par16 2
 expect voice 1

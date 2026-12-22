@@ -124,6 +124,17 @@ def render_bdf(path, scale, first, last):
         for y in range(ch):
             px_ += [0] * PAD + cell[y * cw:(y + 1) * cw] + [0] * PAD
         out.append((dw * scale, bw * scale, upscale(px_, bw, ch, scale)))
+    dw, cell = glyphs.get(0x2206, None)               # the appended triangle; BDF draws one if absent
+    if cell is None:
+        img = Image.new("L", (cw, ch), 0)
+        ImageDraw.Draw(img).polygon([(cw // 2, 1), (cw - 2, ch - 2), (1, ch - 2)], fill=15)
+        cell = [15 if v >= 8 else 0 for v in img.tobytes()]
+        dw = cw
+    bw = cw + 2 * PAD
+    px_ = []
+    for y in range(ch):
+        px_ += [0] * PAD + cell[y * cw:(y + 1) * cw] + [0] * PAD
+    out.append((dw * scale, bw * scale, upscale(px_, bw, ch, scale)))
     return ch * scale, out
 
 
@@ -158,6 +169,15 @@ def render(ttf, px, scale, pixel, first, last):
         img = img.crop((0, top, bw, top + h))
         px_ = [(15 if v >= 128 else 0) if pixel else min(15, (v + 8) // 17) for v in img.tobytes()]
         glyphs.append((adv * scale, bw * scale, upscale(px_, bw, h, scale)))
+    # the triangle: one appended glyph the renderer maps from the 0x7f placeholder byte
+    dch = "∆"
+    adv = int(round(font.getlength(dch, features=feats)))
+    bw = adv + 2 * PAD
+    img = Image.new("L", (bw, asc + desc), 0)
+    ImageDraw.Draw(img).text((PAD, 0), dch, font=font, fill=255, features=feats)
+    img = img.crop((0, top, bw, top + h))
+    px_ = [(15 if v >= 128 else 0) if pixel else min(15, (v + 8) // 17) for v in img.tobytes()]
+    glyphs.append((adv * scale, bw * scale, upscale(px_, bw, h, scale)))
     return h * scale, glyphs
 
 

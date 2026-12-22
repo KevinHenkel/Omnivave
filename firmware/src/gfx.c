@@ -140,6 +140,8 @@ static uint32_t glyph(const felucca_font_t *f, uint32_t ch)
 {
     if (ch >= 'a' && ch <= 'z' && f->last < 'a')
         ch -= 32u;
+    if (ch == 0x7Fu)                            /* the placeholder the chord names carry: a triangle */
+        return f->last - f->first + 1u;
     if (ch < f->first || ch > f->last || (ch >= 127u && ch < 160u))
         ch = '?';
     return ch - f->first;

@@ -91,16 +91,16 @@ tapkey b10
 spin K1 -2
 spin K2 -2
 expect padroot10 7
-expect padtype10 19
+expect padtype10 12
 # the Maj knob walks the Maj family's list (major and dominant chords), wrapping past the ends
 spin K2 9
-expect padtype10 21
+expect padtype10 14
 spin K2 10
-expect padtype10 22
-spin K2 9
-expect padtype10 8
-spin K2 -28
 expect padtype10 19
+spin K2 9
+expect padtype10 23
+spin K2 -28
+expect padtype10 12
 shot chords.png
 # it never saves by itself: a restart brings back what was saved last
 wait 5000

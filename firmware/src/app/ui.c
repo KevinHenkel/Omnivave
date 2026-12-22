@@ -46,9 +46,9 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
 /* the three type knobs of the Chords page each walk one family of chord types: Maj (major and
  * dominant), Min (minor), Other (dim, aug, sus). The entries are type indices; the knob turns the
  * chord through its family's list, the popup shows the whole list */
-static const uint8_t CAT_MAJ[] = {0, 10, 12, 8, 3, 19, 27, 2, 18, 22, 23, 14, 15, 20, 21};
-static const uint8_t CAT_MIN[] = {1, 11, 4, 28, 25, 26, 16};
-static const uint8_t CAT_OTH[] = {5, 17, 6, 7, 9, 13, 24};
+static const uint8_t CAT_MAJ[] = {0, 29, 10, 30, 3, 31, 39, 40, 19, 12, 8, 2, 18, 20, 21, 22, 27, 23, 14, 15};
+static const uint8_t CAT_MIN[] = {1, 33, 11, 34, 35, 4, 16, 36, 37, 28, 38, 25, 26};
+static const uint8_t CAT_OTH[] = {6, 5, 17, 7, 9, 13, 24};
 static const uint8_t *const CATS[3] = {CAT_MAJ, CAT_MIN, CAT_OTH};
 static const int CAT_LEN[3] = {(int)sizeof CAT_MAJ, (int)sizeof CAT_MIN, (int)sizeof CAT_OTH};
 static int cat_of(int k) { return k == K_PADMAJ ? 0 : k == K_PADMIN ? 1 : k == K_PADOTH ? 2 : -1; }
@@ -115,6 +115,10 @@ static const theme_t THEMES[] = {
      RGB(232, 88, 128), RGB(92, 38, 52), RGB(25, 28, 33), RGB(62, 78, 100), RGB(240, 240, 244)},
 };
 #define NTHEMES ((int)(sizeof THEMES / sizeof THEMES[0]))
+/* the strum animation's highlight (the strings as they ring), per theme; 0 means "use the theme's
+ * harp colour". Cool, Modern, Classy and Rocket name one; the rest keep their harp tint */
+static const uint16_t STRUM_HI[NTHEMES] = {[0] = RGB(28, 129, 165), [1] = RGB(16, 93, 230), [4] = RGB(74, 109, 156),
+                                           [9] = RGB(230, 57, 66)};
 static theme_t kth = THEMES[0];
 static uint32_t theme_gen;                 /* bumped on every switch: each band's signature carries it, so the
                                            * whole screen repaints at once, not just the knob band */
@@ -129,6 +133,7 @@ static void theme_set(uint32_t i) { kth = THEMES[i % (uint32_t)NTHEMES]; theme_g
 #define K_HARP_T kth.harp_t
 #define K_CHORD kth.chord
 #define K_CHORD_T kth.chord_t
+#define K_STRUM_HI (STRUM_HI[proj.theme % (uint8_t)NTHEMES] ? STRUM_HI[proj.theme % (uint8_t)NTHEMES] : kth.harp)
 #define K_RHY kth.rhy
 #define K_RHY_T kth.rhy_t
 #define K_KEY kth.key
@@ -306,7 +311,9 @@ static void knob_text(int k, char *b)
                 t = v;
                 break;
             }
-        const char *n = t ? OM_TYPE_NAME[t] : "maj";
+        const char *n = OM_TYPE_NAME[t];
+        if (t == CH_MAJ)
+            n = "M";                             /* the plain triad reads as M in the box */
         while ((*b++ = *n++))
             ;
     } else if (k == K_LEDS) {                    /* On: the keys, and the unlit buttons glow; Keys: no glow */
@@ -1042,7 +1049,7 @@ static void draw_strings(int32_t y0, int32_t h)
     for (s = 0; s < OM_NSTR; s++) {
         float lv = om_str_level[s];
         int t = (int)(lv * 16.0f + 0.5f), x = 9 + s * 14, w = 1 + (int)(lv * 4.0f + 0.3f);
-        uint16_t c = mix(mix(K_HARP_T, K_HARP, 8), K_HARP, t > 16 ? 16 : t);   /* a brighter floor: the quiet strings still read */
+        uint16_t c = mix(mix(K_HARP_T, K_STRUM_HI, 8), K_STRUM_HI, t > 16 ? 16 : t);   /* a brighter floor: the quiet strings still read */
         int amp = (int)(lv * 3.0f), y;
         if (amp && (ui.frame & 1u))
             amp = -amp;
@@ -1167,7 +1174,9 @@ static void draw_pad_popup(void)
         n = len;
         for (i = 0; i < len; i++) {
             int t = list[i];
-            const char *nm = t ? OM_TYPE_NAME[t] : "maj";
+            const char *nm = OM_TYPE_NAME[t];
+            if (t == CH_MAJ)                           /* the plain triad shows the root's letter */
+                nm = OM_NOTE_NAME[(proj.pad_root[ui.pad_sel] + proj.par[P_TRANSPOSE] + 12) % 12];
             int k = 0;
             while (k < 7 && *nm)
                 items[i][k++] = *nm++;
@@ -1448,7 +1457,12 @@ static const char *const TYPE_SAID[CH_NTYPES] = {"major",     "minor",       "7"
                                                  "9",          "major 9",    "7 flat 9",
                                                  "7 sharp 9",  "11",         "13",
                                                  "13 suspended 4", "minor 11", "minor 13",
-                                                 "major 7 sharp 11", "minor 9"};
+                                                 "sharp 11", "minor 9",
+                                                 "major flat 5", "7 altered", "major 7",
+                                                 "major flat 9", "minor add 2", "minor 6 flat 5",
+                                                 "minor 6 sharp 5", "minor 7 sharp 5", "minor major 7",
+                                                 "minor 9 major 7",
+                                                 "major 7 flat 5", "major 7 sharp 5"};
 
 static void sp_cat(const char *s)
 {
