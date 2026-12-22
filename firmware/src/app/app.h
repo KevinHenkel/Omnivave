@@ -29,7 +29,9 @@ typedef struct {
     uint8_t voice;                       /* the instrument the ALGORITHM knob cycles (omni.h OM_NVOICE) */
     uint8_t prog;                        /* the chord progression browsed (0 = the factory one) */
     uint8_t velocity;                    /* MIDI note-on velocity scales the pluck (MIDI keyboard) */
-    uint8_t aftertouch;                  /* MIDI channel pressure lowers the ringing strings' volume */
+    uint8_t theme;                       /* the screen's theme (0..3, ui.c THEMES): the Setup 2 page's
+                                          * KNOB 2 (an older project has the aftertouch byte here: 0 or 1,
+                                          * both good themes) */
     uint8_t keyfollow;                   /* each played note also sounds this many white keys below (0 off) */
     uint8_t patch;                       /* the patch browsed (1..20): the home page's KNOB 4 (an older,
                                           * shorter project has 0 here: patch 1) */

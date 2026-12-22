@@ -1,0 +1,77 @@
+# themes: the Setup 2 page's KNOB 2 picks the screen's theme (Cool, Modern, Sand, Omni, Classy, Vintage,
+# Cute, Cute 2, Denim, Rocket, OS, Navy -- Cool first and the default, Navy last); each turn is saved with
+# the project right away, so the choice is kept when the unit is turned off
+wait 200
+listen
+tap GLO
+wait 250
+tap EDIT
+wait 300
+said Setup 2 page: Velocity Off, Theme Cool, Lights On
+expect theme 0
+spin K2 1
+wait 300
+said Theme Modern
+expect theme 1
+spin K2 1
+wait 300
+said Theme Sand
+expect theme 2
+spin K2 1
+wait 300
+said Theme Omni
+expect theme 3
+spin K2 1
+wait 300
+said Theme Classy
+expect theme 4
+spin K2 1
+wait 300
+said Theme Vintage
+expect theme 5
+spin K2 1
+wait 300
+said Theme Cute
+expect theme 6
+spin K2 1
+wait 300
+said Theme Cute 2
+expect theme 7
+spin K2 1
+wait 300
+said Theme Denim
+expect theme 8
+spin K2 1
+wait 300
+said Theme Rocket
+expect theme 9
+spin K2 1
+wait 300
+said Theme OS
+expect theme 10
+spin K2 1
+wait 300
+said Theme Navy
+expect theme 11
+spin K2 1
+wait 300
+expect theme 11
+spin K2 -11
+wait 300
+said Theme Cool
+expect theme 0
+# kept across power: the choice is saved with the project, a restart brings it back
+spin K2 2
+wait 300
+expect theme 2
+reboot
+wait 100
+expect theme 2
+tap HOME
+wait 250
+key b4 down
+wait 100
+expect chord_level >50
+key b4 up
+wait 400
+expect chord_level <5

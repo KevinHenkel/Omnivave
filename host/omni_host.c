@@ -317,6 +317,7 @@ static void boot(void)
     project_load();
     prog_load();
     patch_load();
+    theme_set(proj.theme);
     project_apply();
     lcd_fill(0, 0, 240, 240, 0);
     ui_init();
@@ -423,6 +424,8 @@ static int expect(const char *what, const char *val)
         got = ui.prog;
     else if (!strcmp(what, "patch"))
         got = proj.patch;
+    else if (!strcmp(what, "theme"))
+        got = proj.theme;
     else if (!strcmp(what, "voice"))
         got = proj.voice;
     else if (!strcmp(what, "store_writes"))

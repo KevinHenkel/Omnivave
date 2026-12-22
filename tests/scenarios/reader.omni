@@ -111,7 +111,7 @@ tap SEL
 key b6 down
 key b6 up
 wait 300
-said Chords page, button 7: Root G, Maj 7, Min 7, Other 7
+said Chords page, button 7: Root A, Maj 7, Min 7, Other 7
 spin K2 1
 wait 300
 said Maj 9

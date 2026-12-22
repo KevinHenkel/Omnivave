@@ -27,11 +27,11 @@ enum { V_PLAY, V_RHYTHM, V_SOUND, V_PADS, V_SETUP, V_SETUP2, V_LFO, V_ENV, NVIEW
 static const char *const VIEW_NAME[NVIEWS] = {"Play", "Rhythm", "Sound", "Chords", "Setup", "Setup 2", "LFO",
                                               "Envelope"};
 /* the four knobs of each page: a parameter, or one of these. K_INST is the instrument the
- * ALGORITHM knob cycles on every page (not a page knob; the voices of om_voice.h). K_VEL and K_AT are
- * the Setup 2 page's touch knobs (MIDI keyboard velocity, aftertouch); K_KF (Follow) sits on the Setup
- * page and K_LEDS (Lights) on Setup 2 -- they swapped places. K_PATCH is the patch the home page's
- * fourth knob browses (REC saves into it) */
-enum { K_PADROOT = 100, K_PADMAJ, K_PADMIN, K_PADOTH, K_LEDS, K_STRINGS, K_INST, K_VEL, K_AT, K_KF, K_PATCH,
+ * ALGORITHM knob cycles on every page (not a page knob; the voices of om_voice.h). K_VEL (MIDI keyboard
+ * velocity) and K_THEME (the screen's theme, kept across power) are the Setup 2 page's; K_KF (Follow)
+ * sits on the Setup page and K_LEDS (Lights) on Setup 2 -- they swapped places. K_PATCH is the patch the
+ * home page's fourth knob browses (REC saves into it) */
+enum { K_PADROOT = 100, K_PADMAJ, K_PADMIN, K_PADOTH, K_LEDS, K_STRINGS, K_INST, K_VEL, K_THEME, K_KF, K_PATCH,
        K_NONE };
 static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_VOICE1, P_VOICE2, P_CHORD, K_PATCH},           /* the home page: the harp's levels, the patch browsed */
@@ -39,7 +39,7 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_REVERB, P_SPACE, P_CREV, P_WIDTH},
     {K_PADROOT, K_PADMAJ, K_PADMIN, K_PADOTH},
     {P_TUNE, P_MIDI, K_KF, K_STRINGS},
-    {K_VEL, K_AT, K_LEDS, K_NONE},
+    {K_VEL, K_THEME, K_LEDS, K_NONE},
     {P_LFO_SHAPE, P_LFO_RATE, P_LFO_TREM, P_LFO_VIB},   /* the LFO page: shape, rate, tremolo, vibrato */
     {P_ATTACK, P_SUSTAIN, P_REVERSE, K_NONE},           /* the envelope page: attack, the harp sustain, reverse */
 };
@@ -56,23 +56,84 @@ static int cat_of(int k) { return k == K_PADMAJ ? 0 : k == K_PADMIN ? 1 : k == K
 static const uint8_t WHITE_K[OM_NSTR] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
 static const uint8_t BLACK_K[NPADS] = {1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25};
 
-/* the screen's colours: inverted, dark. Navy paper (#202b3d), white ink for everything without a
- * box of its own, one soft colour per section (harp coral, chords teal, rhythm pink), each with a
- * dark tint for the shapes at rest; the chord labels stand as dark piano keys (K_KEY) on a white bed */
-#define K_BG RGB(32, 43, 61)
-#define K_PANEL RGB(30, 30, 36)
-#define K_LINE RGB(64, 64, 72)
-#define K_DIM RGB(150, 150, 158)
-#define K_TEXT RGB(240, 240, 244)
-#define K_WHITE RGB(255, 255, 255)
-#define K_HARP RGB(242, 120, 72)
-#define K_HARP_T RGB(96, 50, 34)
-#define K_CHORD RGB(38, 166, 154)
-#define K_CHORD_T RGB(24, 76, 70)
-#define K_RHY RGB(232, 88, 128)
-#define K_RHY_T RGB(92, 38, 52)
-#define K_KEY RGB(25, 28, 33)                  /* a chord label: a near-black piano key (#191c21) */
-#define K_KEY_E RGB(62, 78, 100)               /* its lit edge */
+/* the screen's colours: twelve themes -- the Setup 2 page's Theme knob picks one, and
+ * it is kept across power (saved with the project). Cool stands first and is the default; Navy, the
+ * original, stands last: navy paper (#202b3d), white ink
+ * for everything without a box of its own, one soft colour per section (harp coral, chords teal, rhythm
+ * pink), each with a dark tint for the shapes at rest. Sand is light.png's: cream paper, tan panels, light
+ * aqua piano keys with white edges, clay harp, teal chords. The rest follow the palette cards: Cool is
+ * cool.jpg's dark slate with deep teal; Cute is bubblegum pink, a shade deeper, with hot-pink chords and
+ * lilac rhythm; Cute 2 is cute2.jpg's pale lilac with blush, salmon, orchid and periwinkle; Classy is Classy.jpg's
+ * grey with steel blue, pink and light teal; Modern is moderndark.jpg's near-black with a vivid blue;
+ * Vintage is vintage.jpg's camel on a navy paper with brightened cream ink; Rocket is rocket.jpg's navy
+ * paper with red labels, red piano keys and white ink; Denim is denim.jpg's dark denim with light denim;
+ * Omni is omni2.png's pale cool paper with purple-blue key slabs and white letters, and a dark indigo
+ * select box; OS is OS.png's white settings paper with macOS blue, the key letters
+ * in the highlight blue. The key letters stand in K_KEY_T, separate from the ink on the paper.
+ * The chord labels stand as piano keys (key) on the bed below */
+typedef struct {
+    const char *name;
+    uint16_t bg, panel, line, dim, text, white;
+    uint16_t harp, harp_t, chord, chord_t, rhy, rhy_t, key, key_e, key_t;   /* key_t: the letter in the key */
+} theme_t;
+static const theme_t THEMES[] = {
+    {"Cool", RGB(33, 42, 49), RGB(46, 57, 68), RGB(116, 141, 146), RGB(148, 162, 166), RGB(211, 217, 212),
+     RGB(255, 255, 255), RGB(116, 141, 146), RGB(46, 62, 66), RGB(18, 78, 102), RGB(10, 42, 54),
+     RGB(211, 217, 212), RGB(64, 74, 72), RGB(16, 48, 60), RGB(58, 84, 96), RGB(211, 217, 212)},
+    {"Modern", RGB(18, 19, 26), RGB(30, 31, 40), RGB(58, 60, 75), RGB(113, 112, 119), RGB(226, 228, 236),
+     RGB(255, 255, 255), RGB(140, 138, 148), RGB(52, 50, 58), RGB(20, 92, 227), RGB(8, 36, 90),
+     RGB(113, 112, 119), RGB(44, 44, 50), RGB(24, 26, 36), RGB(58, 60, 75), RGB(226, 228, 236)},
+    {"Sand", RGB(243, 234, 217), RGB(231, 217, 193), RGB(199, 179, 150), RGB(124, 107, 88), RGB(52, 44, 37),
+     RGB(255, 255, 255), RGB(200, 124, 92), RGB(120, 82, 62), RGB(56, 152, 138), RGB(212, 234, 228),
+     RGB(196, 128, 100), RGB(226, 202, 186), RGB(176, 214, 204), RGB(255, 255, 255), RGB(52, 44, 37)},
+    {"Omni", RGB(228, 230, 238), RGB(216, 219, 229), RGB(52, 66, 168), RGB(100, 106, 130), RGB(30, 34, 60),
+     RGB(255, 255, 255), RGB(52, 66, 168), RGB(24, 32, 92), RGB(26, 36, 110), RGB(150, 160, 220),
+     RGB(86, 100, 200), RGB(30, 38, 96), RGB(92, 104, 190), RGB(46, 58, 150), RGB(255, 255, 255)},
+    {"Classy", RGB(53, 55, 58), RGB(70, 76, 82), RGB(134, 179, 209), RGB(136, 144, 152), RGB(236, 238, 240),
+     RGB(255, 255, 255), RGB(237, 181, 191), RGB(96, 60, 68), RGB(77, 109, 154), RGB(34, 52, 74),
+     RGB(153, 206, 211), RGB(44, 74, 78), RGB(44, 62, 86), RGB(134, 179, 209), RGB(236, 238, 240)},
+    {"Vintage", RGB(41, 57, 82), RGB(27, 40, 60), RGB(108, 90, 73), RGB(122, 104, 86), RGB(239, 227, 211),
+     RGB(255, 255, 255), RGB(184, 147, 106), RGB(92, 72, 52), RGB(108, 90, 73), RGB(52, 44, 36),
+     RGB(184, 147, 106), RGB(60, 48, 38), RGB(27, 40, 60), RGB(184, 147, 106), RGB(239, 227, 211)},
+    {"Cute", RGB(244, 186, 213), RGB(246, 206, 225), RGB(230, 67, 152), RGB(146, 86, 114), RGB(92, 40, 66),
+     RGB(255, 255, 255), RGB(241, 114, 161), RGB(128, 46, 76), RGB(230, 67, 152), RGB(246, 208, 226),
+     RGB(179, 156, 200), RGB(96, 82, 116), RGB(243, 196, 219), RGB(255, 255, 255), RGB(92, 40, 66)},
+    {"Cute 2", RGB(237, 222, 248), RGB(255, 255, 255), RGB(140, 110, 196), RGB(140, 116, 150), RGB(74, 58, 86),
+     RGB(255, 255, 255), RGB(245, 188, 186), RGB(140, 84, 82), RGB(200, 168, 233), RGB(232, 218, 244),
+     RGB(227, 170, 221), RGB(244, 222, 240), RGB(195, 199, 243), RGB(168, 140, 214), RGB(74, 58, 86)},
+    {"Denim", RGB(11, 26, 42), RGB(27, 53, 80), RGB(62, 95, 122), RGB(127, 159, 182), RGB(215, 225, 232),
+     RGB(255, 255, 255), RGB(127, 159, 182), RGB(34, 54, 72), RGB(62, 95, 122), RGB(20, 38, 56),
+     RGB(215, 225, 232), RGB(46, 60, 74), RGB(16, 40, 62), RGB(62, 95, 122), RGB(215, 225, 232)},
+    {"Rocket", RGB(18, 58, 107), RGB(8, 27, 52), RGB(40, 88, 150), RGB(230, 57, 70), RGB(255, 255, 255),
+     RGB(255, 255, 255), RGB(255, 255, 255), RGB(110, 124, 146), RGB(230, 57, 70), RGB(92, 26, 34),
+     RGB(46, 110, 165), RGB(14, 44, 72), RGB(230, 57, 70), RGB(255, 255, 255), RGB(255, 255, 255)},
+    {"OS", RGB(245, 245, 247), RGB(255, 255, 255), RGB(142, 142, 147), RGB(108, 108, 112), RGB(29, 29, 31),
+     RGB(255, 255, 255), RGB(0, 122, 255), RGB(0, 60, 140), RGB(0, 122, 255), RGB(204, 225, 255),
+     RGB(90, 115, 140), RGB(214, 226, 236), RGB(0, 122, 255), RGB(255, 255, 255), RGB(255, 255, 255)},
+    {"Navy", RGB(32, 43, 61), RGB(30, 30, 36), RGB(64, 64, 72), RGB(150, 150, 158), RGB(240, 240, 244),
+     RGB(255, 255, 255), RGB(242, 120, 72), RGB(96, 50, 34), RGB(38, 166, 154), RGB(24, 76, 70),
+     RGB(232, 88, 128), RGB(92, 38, 52), RGB(25, 28, 33), RGB(62, 78, 100), RGB(240, 240, 244)},
+};
+#define NTHEMES ((int)(sizeof THEMES / sizeof THEMES[0]))
+static theme_t kth = THEMES[0];
+static uint32_t theme_gen;                 /* bumped on every switch: each band's signature carries it, so the
+                                           * whole screen repaints at once, not just the knob band */
+static void theme_set(uint32_t i) { kth = THEMES[i % (uint32_t)NTHEMES]; theme_gen++; }
+#define K_BG kth.bg
+#define K_PANEL kth.panel
+#define K_LINE kth.line
+#define K_DIM kth.dim
+#define K_TEXT kth.text
+#define K_WHITE kth.white
+#define K_HARP kth.harp
+#define K_HARP_T kth.harp_t
+#define K_CHORD kth.chord
+#define K_CHORD_T kth.chord_t
+#define K_RHY kth.rhy
+#define K_RHY_T kth.rhy_t
+#define K_KEY kth.key
+#define K_KEY_E kth.key_e
+#define K_KEY_T kth.key_t
 
 static struct {
     uint8_t view;
@@ -190,8 +251,8 @@ static int knob_get(int k)
         return proj.voice;
     if (k == K_VEL)
         return proj.velocity;
-    if (k == K_AT)
-        return proj.aftertouch;
+    if (k == K_THEME)
+        return proj.theme;
     if (k == K_KF)
         return proj.keyfollow;
     if (k == K_PATCH)
@@ -206,7 +267,7 @@ static void knob_range(int k, int *lo, int *hi)
     } else {
         *lo = k == K_PATCH ? 1 : 0;
         *hi = k == K_PADROOT ? 11 : cat_of(k) >= 0 ? CH_NTYPES - 1 : k == K_LEDS ? 2 : k == K_STRINGS ? 1
-                                                                                                         : k == K_INST ? OM_NVOICE - 1 : k == K_VEL ? 1 : k == K_AT ? 1 : k == K_KF ? 4 : k == K_PATCH ? NPATCHES
+                                                                                                         : k == K_INST ? OM_NVOICE - 1 : k == K_VEL ? 1 : k == K_THEME ? NTHEMES - 1 : k == K_KF ? 4 : k == K_PATCH ? NPATCHES
                                                                                                                        : 0;
     }
 }
@@ -222,7 +283,7 @@ static const char *knob_name(int k)
            : k == K_STRINGS ? "Strings"
            : k == K_INST    ? "Instrument"
            : k == K_VEL     ? "Velocity"
-           : k == K_AT      ? "Aftertouch"
+           : k == K_THEME   ? "Theme"
            : k == K_KF      ? "Follow"
            : k == K_PATCH   ? "Patch"
                             : "";
@@ -233,7 +294,7 @@ static void knob_text(int k, char *b)
     if (k < P_NPARAMS) {
         om_param_text(k, v, b);
     } else if (k == K_PADROOT) {
-        const char *n = OM_NOTE_NAME[v];
+        const char *n = OM_NOTE_NAME[(v + proj.par[P_TRANSPOSE] + 12) % 12];  /* as it sounds */
         while ((*b++ = *n++))
             ;
     } else if (cat_of(k) >= 0) {                /* each family's box: the chord now, if it is in that
@@ -260,7 +321,7 @@ static void knob_text(int k, char *b)
         const char *n = OM_VOICE_NAME[v < OM_NVOICE ? v : 0];
         while ((*b++ = *n++))
             ;
-    } else if (k == K_VEL || k == K_AT) {        /* touch sensitivity: on or off */
+    } else if (k == K_VEL) {                     /* touch sensitivity: on or off */
         const char *n = v ? "On" : "Off";
         while ((*b++ = *n++))
             ;
@@ -275,6 +336,10 @@ static void knob_text(int k, char *b)
         }
     } else if (k == K_PATCH) {                    /* the patch browsed: its number */
         itoa_u((uint32_t)v, b);
+    } else if (k == K_THEME) {                    /* the screen's theme: its name */
+        const char *n = THEMES[v < NTHEMES ? v : 0].name;
+        while ((*b++ = *n++))
+            ;
     } else {
         b[0] = 0;
     }
@@ -311,10 +376,11 @@ static void knob_set(int k, int v)
         om_voice(v);
     } else if (k == K_VEL) {
         proj.velocity = (uint8_t)v;
-    } else if (k == K_AT) {
-        proj.aftertouch = (uint8_t)v;
-        if (!v)
-            om_atouch(0);                        /* off: let the last pressure go, the strings ring full */
+    } else if (k == K_THEME) {
+        proj.theme = (uint8_t)v;
+        theme_set(v);                            /* the screen changes at once */
+        if (project_save() != 0)                 /* and is kept across power: saved right away */
+            warn("NOT SAVED", "FLASH ERROR");
     } else if (k == K_KF) {
         if (v == 1)                              /* the 1-below step is gone: up from Off lands on 2,
                                                   * down from 2 lands on Off */
@@ -740,8 +806,6 @@ static void midi_in(void)
             else
                 kb_held[n >> 5] &= ~(1u << (n & 31u));
             chords = 1;
-        } else if ((st & 0xF0u) == 0xD0u && proj.aftertouch) {
-            om_atouch((int)n);                    /* channel pressure: n is the pressure (data 1) */
         }
     }
     if (chords)
@@ -794,9 +858,18 @@ static void input(void)
         for (i = 1; i < 4; i++)
             (void)plat_enc(EN_K1 + (int)i);
     } else {
-        if ((e = plat_enc(EN_SELECT)) != 0)      /* the rhythm section's own knob on its page,
-                                                  * the transpose elsewhere (as PRESETS was) */
-            turn(EN_SELECT, ui.view == V_RHYTHM ? P_TEMPO : P_TRANSPOSE, e);
+        if ((e = plat_enc(EN_SELECT)) != 0) {    /* the rhythm section's own knob on its page,
+                                                  * the transpose elsewhere: its list pops up while the
+                                                  * knob turns, the choice clamping at the ends */
+            if (ui.view == V_RHYTHM)
+                turn(EN_SELECT, P_TEMPO, e);
+            else {
+                turn(EN_SELECT, P_TRANSPOSE, e);
+                ui.popup_knob = 4;                 /* the transpose's own slot: the chords page's
+                                                   * knobs take 0 to 3 */
+                ui.popup_until = plat_ms() + 1000u;
+            }
+        }
         if ((e = plat_enc(EN_ALGO)) != 0)                              /* the instrument, on every page */
             turn(EN_ALGO, K_INST, e);
         if ((e = plat_enc(EN_PRESET)) != 0) {                          /* the rhythm on its page,
@@ -882,6 +955,7 @@ static void draw_header(void)
         h = hash(hash(h, (uint32_t)ui.msg[0][0] << 8 | ui.msg[0][1]), ui.msg_until);
     if (om_playing)
         h = hash(h, om_step / 4u);
+    h = hash(h, theme_gen);
     if (h == ui.sig[0])
         return;
     ui.sig[0] = h;
@@ -1016,7 +1090,7 @@ static void draw_pads(int32_t y0)
         cv_round(x, y0, 16, 28, 3, hot ? K_CHORD : K_KEY_E);   /* the key's lit edge */
         cv_round(x + 1, y0 + 1, 14, 26, 2, on ? K_CHORD : (hot ? K_CHORD_T : K_KEY));
         chord_name(proj.pad_root[p], 0, t);
-        text_c(x + 8, y0 + 1, &FONT_XS, t, on ? K_WHITE : K_TEXT);
+        text_c(x + 8, y0 + 1, &FONT_XS, t, on ? K_WHITE : K_KEY_T);
         text_c(x + 8, y0 + 13, &FONT_XS, proj.pad_type[p] ? OM_TYPE_NAME[proj.pad_type[p]] : "", on ? K_WHITE : K_DIM);
     }
 }
@@ -1061,7 +1135,7 @@ static void draw_pads_tall(int32_t y0, int32_t h)
             int32_t y = y0 + (keyH - ((n - 1) * pitch + (int)f->h)) / 2;
             for (i = 0; i < n; i++) {
                 char c[2] = {t[i], 0};
-                text_c(x + 6, y + i * pitch, f, c, on ? K_WHITE : K_TEXT);
+                text_c(x + 6, y + i * pitch, f, c, on ? K_WHITE : K_KEY_T);
             }
         }
     }
@@ -1120,6 +1194,8 @@ static void draw_pad_popup(void)
     }
 }
 
+static void draw_transpose_popup(void);
+
 static void draw_main(void)
 {
     char name[16], notes[24];
@@ -1134,8 +1210,9 @@ static void draw_main(void)
                    (uint32_t)ui.prog << 16 | (uint32_t)ui.patch_ask << 23);
     if (ui.view == V_RHYTHM)
         h = hash(hash(h, om_playing ? om_step : 255u), (uint32_t)proj.par[P_RHYTHM]);
-    h = hash(h, (uint32_t)(ui.view == V_PADS && plat_ms() < ui.popup_until) |
+    h = hash(h, (uint32_t)(ui.popup_knob >= 0 && plat_ms() < ui.popup_until) |
                    (uint32_t)(ui.popup_knob + 1) << 8);   /* the list opening and closing each redraw */
+    h = hash(h, theme_gen);
     if (h == ui.sig[1])
         return;
     ui.sig[1] = h;
@@ -1177,7 +1254,8 @@ static void draw_main(void)
     } else {
         draw_strings(38, 20);                     /* up, to make room for the taller labels below */
         draw_pads_tall(68, 74);
-        if (ui.view == V_PADS && ui.popup_knob >= 0 && plat_ms() < ui.popup_until)
+        if (ui.view == V_PADS && ui.popup_knob >= 0 && ui.popup_knob < 4 &&
+            plat_ms() < ui.popup_until)
             draw_pad_popup();                     /* the list, while the knob turns */
     }
     if (proj.par[P_TRANSPOSE]) {                   /* the transpose's own value, small, left under the
@@ -1221,6 +1299,37 @@ static void draw_main(void)
     cv_blit(0, MAIN_Y);
 }
 
+/* The transpose list: a thin window, one line of numbers -6 to +6, the choice lit as usual. */
+static void draw_transpose_popup(void)
+{
+    char t[8];
+    const felucca_font_t *f = &FONT_XS;
+    int32_t v = proj.par[P_TRANSPOSE], i, px = 9, cw = 17;
+    cv_begin(240, 52, K_BG);
+    cv_round(px - 3, 0, 13 * cw + 6, 52, 6, K_LINE);
+    cv_round(px - 1, 2, 13 * cw + 2, 48, 5, K_PANEL);
+    text_c(120, 4, f, "TRANSPOSE", K_DIM);
+    for (i = 0; i < 13; i++) {
+        int val = i - 6, k = 0, sel = (val == v);
+        if (val > 0)
+            t[k++] = '+';
+        else if (val < 0)
+            t[k++] = '-';
+        if (val == 0)
+            t[k++] = '0';
+        else {
+            itoa_u((uint32_t)(val < 0 ? -val : val), t + k);
+            while (t[k])
+                k++;
+        }
+        t[k] = 0;
+        if (sel)
+            cv_round(px + i * cw + 1, 18, cw - 2, 28, 3, K_CHORD);
+        text_c(px + i * cw + cw / 2, 26, f, t, sel ? K_WHITE : K_TEXT);
+    }
+    cv_blit(0, 74);
+}
+
 static void draw_knobs(void)
 {
     uint32_t h = hash(2166136261u, ui.view | (uint32_t)ui.touched << 8 | ui.pad_sel << 16), i;
@@ -1239,6 +1348,10 @@ static void draw_knobs(void)
     for (i = 0; i < 4; i++)
         h = hash(h, (uint32_t)knob_get(VIEW_KNOB[ui.view][i]));
     h = hash(h, (uint32_t)now_touch);
+    h = hash(h, theme_gen);
+    h = hash(h, (uint32_t)(ui.popup_knob >= 0 && plat_ms() < ui.popup_until) |
+                   (uint32_t)(ui.popup_knob + 1) << 8);   /* the list opens and closes: the boxes
+                                                           * repaint under it and return after it */
     if (h == ui.sig[2])
         return;
     ui.sig[2] = h;
@@ -1556,8 +1669,8 @@ static void speak_dump(void)
                         proj.voice = (uint8_t)x;
                     else if (k == K_VEL)
                         proj.velocity = (uint8_t)x;
-                    else if (k == K_AT)
-                        proj.aftertouch = (uint8_t)x;
+                    else if (k == K_THEME)
+                        proj.theme = (uint8_t)x;
                     else if (k == K_KF)
                         proj.keyfollow = (uint8_t)x;
                     else if (k == K_PATCH)
@@ -1631,6 +1744,8 @@ void ui_frame(void)
     draw_header();
     draw_main();
     draw_knobs();
+    if (ui.popup_knob == 4 && plat_ms() < ui.popup_until)
+        draw_transpose_popup();                   /* the list stands last, over all of it */
     leds();
     speak();
     ann_tick(plat_ms());

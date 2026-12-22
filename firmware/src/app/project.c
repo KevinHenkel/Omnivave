@@ -51,10 +51,11 @@ static int project_valid(void)
     if (proj.prog >= NPROGS)
         proj.prog = 0;
     if (proj.velocity > 1u)                /* (a project from before the touch knobs, or a corrupt one:
-                                            * all three stand off) */
+                                            * both stand off) */
         proj.velocity = 0;
-    if (proj.aftertouch > 1u)
-        proj.aftertouch = 0;
+    if (proj.theme > 11u)                  /* (a project from before the theme knob has the aftertouch
+                                            * byte here: 0 or 1, both good themes) */
+        proj.theme = 0;
     if (proj.keyfollow > 4u || proj.keyfollow == 1u)   /* (the 1-below step is gone: a project that had
                                                         * it, or a corrupt one, stands off) */
         proj.keyfollow = 0;

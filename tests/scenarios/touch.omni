@@ -1,5 +1,5 @@
 # the touch knobs and key follow: Follow is on the Setup page (knob 3, swapped with Lights), Velocity
-# and Aftertouch on Setup 2. Follow shows steps 1, 2, 3 but each sounds one white key more below (the
+# and Theme on Setup 2. Follow shows steps 1, 2, 3 but each sounds one white key more below (the
 # 1-below step is gone). Key follow makes a note sound the note below it too -- on the built-in keys
 # and the MIDI keyboard's channel 1. The reader says the page and each knob.
 wait 200
@@ -41,17 +41,17 @@ expect midi_out >1
 midi 90 3C 64
 wait 150
 expect midi_out >3
-# Setup 2: Lights is here now, still on; Velocity and Aftertouch off
+# Setup 2: Lights is here now, still on; Velocity and Theme (the theme is saved with the project)
 tap EDIT
 wait 300
-said Setup 2 page: Velocity Off, Aftertouch Off, Lights On
+said Setup 2 page: Velocity Off, Theme Cool, Lights On
 spin K1 1
 wait 300
 said Velocity On
 spin K2 1
 wait 300
-said Aftertouch On
-# velocity notes and channel pressure, with the features on: nothing dropped, nothing crashed
+said Theme Modern
+# velocity notes, and channel pressure (simply ignored now): nothing dropped, nothing crashed
 midi D0 40 00
 wait 150
 midi 90 40 30
