@@ -54,6 +54,7 @@ int prog_save(void);                     /* 0 = saved and verified */
 void prog_recall(int slot);              /* slot 0..98 into proj's pads */
 int prog_capture(int slot);              /* proj's pads into slot 1..98, saved; 0 = ok */
 int prog_custom(int slot);               /* slot 1..98: 1 if it holds its own pattern (not the factory's) */
+int prog_changed(int slot);              /* slot 1..98: 1 if the live pads differ from what the slot holds */
 
 /* patches: saved settings of the sound engine -- the instrument, the harp's voice levels, the delay,
  * the envelope and the LFO -- in 20 slots of their own flash object (OBJ_PATCH). Every slot starts as

@@ -1269,6 +1269,11 @@ static void draw_main(void)
             while (*p)
                 t[pk++] = *p++;
             itoa_u((uint32_t)ui.prog, t + pk);
+            if (prog_changed((int)ui.prog)) {    /* the pattern was edited: a * beside the name */
+                int L = str_len_(t);
+                t[L] = '*';
+                t[L + 1] = 0;
+            }
             cv_text(x + 10, 12, &FONT_XS, t, K_DIM);
         }
         om_voicing(ui.root, ui.type, proj.par[P_TRANSPOSE], proj.par[P_OCTAVE], hp, cn, &bn);

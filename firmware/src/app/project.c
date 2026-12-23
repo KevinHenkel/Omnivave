@@ -179,6 +179,18 @@ int prog_custom(int slot)                 /* slot 1..98: 1 if it holds chords ot
     return 0;
 }
 
+int prog_changed(int slot)               /* slot 1..98: 1 if the live pads differ from the slot's own chords
+                                          * (the pattern was edited but not saved): the name gets a * */
+{
+    int p;
+    if (slot < 1 || slot > NPSLOTS)
+        return 0;
+    for (p = 0; p < NPADS; p++)
+        if (proj.pad_root[p] != pstore.root[slot - 1][p] || proj.pad_type[p] != pstore.type[slot - 1][p])
+            return 1;
+    return 0;
+}
+
 /* ---------------------------------------------------------------- patches --- */
 /* patches: saved settings of the sound engine -- the instrument (the ALGORITHM knob), the harp's voice
  * levels (the home page), the delay (the sound page), the envelope and the LFO -- in 20 slots, in their
