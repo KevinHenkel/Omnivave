@@ -32,14 +32,15 @@ static const char *const VIEW_NAME[NVIEWS] = {"Play", "Rhythm", "Sound", "Chords
  * sits on the Setup page and K_LEDS (Lights) on Setup 2 -- they swapped places. K_PATCH is the patch the
  * home page's fourth knob browses (REC saves into it) */
 enum { K_PADROOT = 100, K_PADMAJ, K_PADMIN, K_PADOTH, K_LEDS, K_STRINGS, K_INST, K_VEL, K_THEME, K_KF, K_PATCH,
-       K_NONE };
+       K_VOICESEL, K_VOLSEL, K_NONE };
+static int g_vsel;                          /* the home page's selected voice (0/1) the volume and tone ride */
 static const uint8_t VIEW_KNOB[NVIEWS][4] = {
-    {P_VOICE1, P_VOICE2, P_CHORD, K_PATCH},           /* the home page: the harp's levels, the patch browsed */
+    {K_VOICESEL, K_VOLSEL, P_CHORD, P_TONE},          /* the home page: pick a voice, its volume, the chord, the tone */
     {P_RHYTHM, P_TEMPO, P_RHYVOL, P_ABC},
     {P_REVERB, P_SPACE, P_CREV, P_WIDTH},
     {K_PADROOT, K_PADMAJ, K_PADMIN, K_PADOTH},
-    {P_TUNE, P_MIDI, K_KF, K_STRINGS},
-    {K_VEL, K_THEME, K_LEDS, K_NONE},
+    {P_TUNE, K_PATCH, K_KF, K_STRINGS},               /* the patch browsed here; MIDI out moved to Setup 2 */
+    {K_VEL, K_THEME, K_LEDS, P_MIDI},
     {P_LFO_SHAPE, P_LFO_RATE, P_LFO_TREM, P_LFO_VIB},   /* the LFO page: shape, rate, tremolo, vibrato */
     {P_ATTACK, P_SUSTAIN, P_REVERSE, K_NONE},           /* the envelope page: attack, the harp sustain, reverse */
 };
@@ -262,6 +263,10 @@ static int knob_get(int k)
         return proj.keyfollow;
     if (k == K_PATCH)
         return proj.patch;
+    if (k == K_VOICESEL)
+        return g_vsel;
+    if (k == K_VOLSEL)
+        return proj.par[g_vsel ? P_VOICE2 : P_VOICE1];
     return 0;
 }
 static void knob_range(int k, int *lo, int *hi)
@@ -271,7 +276,8 @@ static void knob_range(int k, int *lo, int *hi)
         *hi = om_param_info(k)->hi;
     } else {
         *lo = k == K_PATCH ? 1 : 0;
-        *hi = k == K_PADROOT ? 11 : cat_of(k) >= 0 ? CH_NTYPES - 1 : k == K_LEDS ? 2 : k == K_STRINGS ? 1
+        *hi = k == K_VOICESEL ? 1 : k == K_VOLSEL ? 100
+              : k == K_PADROOT ? 11 : cat_of(k) >= 0 ? CH_NTYPES - 1 : k == K_LEDS ? 2 : k == K_STRINGS ? 1
                                                                                                          : k == K_INST ? OM_NVOICE - 1 : k == K_VEL ? 1 : k == K_THEME ? NTHEMES - 1 : k == K_KF ? 4 : k == K_PATCH ? NPATCHES
                                                                                                                        : 0;
     }
@@ -291,11 +297,23 @@ static const char *knob_name(int k)
            : k == K_THEME   ? "Theme"
            : k == K_KF      ? "Follow"
            : k == K_PATCH   ? "Patch"
+            : k == K_VOICESEL ? "Voice"
+            : k == K_VOLSEL  ? "Vol"
                             : "";
 }
 static void knob_text(int k, char *b)
 {
     int v = knob_get(k);
+    if (k == K_VOICESEL) {
+        const char *n = v ? "2" : "1";
+        while ((*b++ = *n++))
+            ;
+        return;
+    }
+    if (k == K_VOLSEL) {
+        om_param_text(g_vsel ? P_VOICE2 : P_VOICE1, v, b);
+        return;
+    }
     if (k < P_NPARAMS) {
         om_param_text(k, v, b);
     } else if (k == K_PADROOT) {
@@ -397,6 +415,13 @@ static void knob_set(int k, int v)
         proj.patch = (uint8_t)v;
         patch_recall((int)v);                    /* the browsed patch's settings become the engine's */
         ui.patch_ask = 0;                        /* the target moved: any overwrite question drops */
+    } else if (k == K_VOICESEL) {
+        g_vsel = v;
+        om_tsel(v);                              /* the tone and the volume now ride this voice */
+    } else if (k == K_VOLSEL) {
+        int p = g_vsel ? P_VOICE2 : P_VOICE1;
+        proj.par[p] = (int16_t)v;
+        om_set(p, v);
     }
     mark_dirty();
 }

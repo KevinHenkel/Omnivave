@@ -1,20 +1,21 @@
-# patches: the home page's KNOB 4 browses them, each turn recalling one into the engine; REC elsewhere
+# patches: the Setup page's KNOB 2 browses them, each turn recalling one into the engine; REC elsewhere
 # saves the engine's settings into the browsed slot (on the rhythm page REC is SYNC START). REC over a
 # slot already in use asks first: press REC again to confirm
 wait 200
 listen
 expect patch 1
-# browse: K4 walks the slots, clamped at the ends
-spin K4 1
+# browse: Setup K2 walks the slots, clamped at the ends
+tap GLO
+spin K2 1
 expect patch 2
-spin K4 3
+spin K2 3
 expect patch 5
-spin K4 -40
+spin K2 -40
 expect patch 1
-spin K4 19
+spin K2 19
 expect patch 20
 # patch 2: tune the engine (delay, envelope, LFO, the instrument), then REC saves it into the slot
-spin K4 -18
+spin K2 -18
 expect patch 2
 tap FX
 spin K1 -10
@@ -53,7 +54,8 @@ wait 100
 expect patch 1
 expect par8 0
 expect voice 0
-spin K4 1
+tap GLO
+spin K2 1
 expect patch 2
 expect par8 25
 expect par20 30

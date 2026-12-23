@@ -49,6 +49,8 @@ enum {
     P_TRANSPOSE, P_OCTAVE, P_WIDTH, P_MIDI,           /* semitones, harp octave, stereo width, MIDI out */
     P_LFO_SHAPE, P_LFO_RATE, P_LFO_TREM, P_LFO_VIB,   /* the LFO page: wave shape, rate, tremolo, vibrato */
     P_ATTACK, P_REVERSE,                              /* the envelope page: attack swell, hard cut after the sustain */
+    P_TONE,                                           /* the home page's tone: +50..-50, a 2-pole HP/LP on the
+                                                        * selected voice (0 bypasses) */
     P_NPARAMS
 };
 typedef struct {
@@ -79,6 +81,7 @@ extern const char *const OM_VOICE_NAME[OM_NVOICE];      /* "OMNI", "Banjo", "Tri
 void om_init(void);
 void om_set(int param, int value);
 void om_voice(int v);                           /* the instrument the strings play (0..OM_NVOICE-1) */
+void om_tsel(int v);                            /* which voice (0/1) the tone filter and the volume knob target */
 void om_chord(int root, int type);             /* the chord the harp, chord and bass play from now on */
 void om_gate(int on);                          /* a chord pad held (1) / released (0): the chord section */
 void om_strum(int string);                     /* pluck string 0..15 */

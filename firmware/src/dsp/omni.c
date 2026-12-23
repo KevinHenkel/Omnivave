@@ -95,7 +95,7 @@ static const om_param_t PARAMS[P_NPARAMS] = {
     {"Mix", 0, 100, 0}, {"Time", 0, 100, 55}, {"Tune", -50, 50, 0}, {"Repeats", 0, 100, 25},
     {"Transpose", -6, 6, 0}, {"Octave", -1, 1, 0}, {"Width", 0, 100, 0}, {"MIDI out", 0, 1, 1},
     {"Shape", 0, 2, 0}, {"Rate", 0, 100, 50}, {"Tremolo", 0, 100, 0}, {"Vibrato", 0, 100, 0},
-    {"Attack", 0, 150, 0}, {"Reverse", 0, 100, 0},
+    {"Attack", 0, 150, 0}, {"Reverse", 0, 100, 0}, {"Tone", -50, 50, 0},
 };
 
 const om_rhythm_t *om_rhythm(int i) { return &OM_RHYTHM[(unsigned)i < OM_NRHYTHM ? i : 0]; }
@@ -198,7 +198,7 @@ void om_voicing(int root, int type, int transpose, int octave, uint8_t harp[OM_N
 }
 
 /* ------------------------------------------------------------ commands --- */
-enum { C_SET, C_CHORD, C_GATE, C_STRUM, C_PLAY, C_PANIC, C_CLOCK, C_STRINGS, C_VOICE };
+enum { C_SET, C_CHORD, C_GATE, C_STRUM, C_PLAY, C_PANIC, C_CLOCK, C_STRINGS, C_VOICE, C_TSEL };
 #define QN 64u
 static uint32_t q[QN];
 static volatile uint32_t q_w, q_r;
@@ -221,6 +221,7 @@ void om_panic(void) { post(C_PANIC, 0, 0); }
 void om_clock(int msg) { post(C_CLOCK, msg, 0); }
 void om_strings(int on) { post(C_STRINGS, on, 0); }
 void om_voice(int v) { post(C_VOICE, v, 0); }
+void om_tsel(int v) { post(C_TSEL, v, 0); }      /* which voice (0/1) the tone filter and volume target */
 
 /* -------------------------------------------------------------- state --- */
 volatile float om_str_level[OM_NSTR];
@@ -241,6 +242,8 @@ static uint8_t harp_n[OM_NSTR], chord_n[OM_NCHORD], bass_n;
 static uint8_t follow;                            /* om_strings(): strings still ringing follow a chord change */
 static int gate;
 static uint8_t voice;                             /* om_voice(): the instrument the strings play */
+static int tone_mode, tone_sel;                   /* the tone filter: 0 off, 1 high-pass, 2 low-pass; the voice */
+static float tone_a;                              /* its one-pole coefficient */
 
 static float sin3[360];                       /* Chordian's shimmer shape: |sin|^0.6 */
 static float shim_ph, shim_rate;
@@ -270,6 +273,7 @@ static inline float adv(float pos, float inc)
 /* ---- harp strings */
 typedef struct {
     float pos, inc, v, g, y1, y2, k, c, m, modamt, rv;
+    float t1, t2;                           /* the tone filter's two one-poles (the selected voice) */
     uint16_t shim_off;
     uint8_t on, note;
 } str_t;
@@ -571,6 +575,16 @@ static void apply(int p, int v)
           * 2 s (long); rev_step is the swell's progress per sample (0..1 over the swell) */
         rev_step = 1.0f / (OM_SR * (0.08f + 1.92f * (float)v * 0.01f));
         break;
+    case P_TONE:                                /* +: high-pass 20 Hz..1 kHz; -: low-pass 1 kHz..20 kHz */
+        if (v > 0) {
+            tone_mode = 1;
+            tone_a = 1.0f - fm_exp2f(-9.0647f * 20.0f * fm_exp2f((float)v / 50.0f * 5.643856f) / OM_SR);
+        } else if (v < 0) {
+            tone_mode = 2;
+            tone_a = 1.0f - fm_exp2f(-9.0647f * 1000.0f * fm_exp2f((float)-v / 50.0f * 4.321928f) / OM_SR);
+        } else
+            tone_mode = 0;
+        break;
     default: break;
     }
 }
@@ -692,6 +706,9 @@ static void drain(void)
                 str[i].pos = 0.0f;
             break;
         }
+        case C_TSEL:
+            tone_sel = (uint8_t)(a != 0);
+            break;
         case C_CLOCK:
             om_ext = 1;                             /* a clock message: someone else leads */
             ext_age = 0;
@@ -791,6 +808,11 @@ static void render_strings(uint32_t n)
                     float f = pos - (float)i, a = (float)smp[i],
                           b = (float)smp[i + 1 < (int)slen ? i + 1 : (int)slen - 1];
                     o = (a + (b - a) * f) * (1.0f / 32768.0f) * g * lvl * V->gain;
+                    if (tone_mode) {
+                        v->t1 += tone_a * (o - v->t1);
+                        v->t2 += tone_a * (v->t1 - v->t2);
+                        o = tone_mode == 1 ? (o - v->t2) : v->t2;
+                    }
                     if (pos > (float)slen - 64.0f)        /* the tail fades, so the end is clean */
                         o *= ((float)slen - pos) * (1.0f / 64.0f);
                 }
@@ -856,7 +878,16 @@ static void render_strings(uint32_t n)
                     }
                 }
             }
-            o = (y1 * g1 + y2 * g2) * g * V->gain;
+            {                                       /* the tone filter rides the selected voice only */
+                float xa = tone_sel == 0 ? y1 * g1 : y2 * g2,
+                      xo = tone_sel == 0 ? y2 * g2 : y1 * g1;
+                if (tone_mode) {
+                    v->t1 += tone_a * (xa - v->t1);
+                    v->t2 += tone_a * (v->t1 - v->t2);
+                    xa = tone_mode == 1 ? (xa - v->t2) : v->t2;
+                }
+                o = (xa + xo) * g * V->gain;
+            }
             mixl[j] += o * gl;
             mixr[j] += o * gr;
             send[j] += o;
