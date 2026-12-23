@@ -579,9 +579,9 @@ static void apply(int p, int v)
         if (v > 0) {
             tone_mode = 1;
             tone_a = 1.0f - fm_exp2f(-9.0647f * 20.0f * fm_exp2f((float)v / 50.0f * 5.643856f) / OM_SR);
-        } else if (v < 0) {
+        } else if (v < 0) {                     /* reversed: -50 is the most filtered (cutoff falls to 1 kHz) */
             tone_mode = 2;
-            tone_a = 1.0f - fm_exp2f(-9.0647f * 1000.0f * fm_exp2f((float)-v / 50.0f * 4.321928f) / OM_SR);
+            tone_a = 1.0f - fm_exp2f(-9.0647f * 20000.0f * fm_exp2f((float)-v / 50.0f * -4.321928f) / OM_SR);
         } else
             tone_mode = 0;
         break;
@@ -760,8 +760,8 @@ static void lfo_run(uint32_t n)
 static void render_strings(uint32_t n)
 {
     const om_voice_t *V = &VOICES[voice];
-    const float g1 = v1 * (1.0f - 0.5f * v2) * 1.2f,
-                g2 = v2 * (1.0f - 0.5f * v1) * 0.85f * 1.2f;
+    const float g1 = tone_sel == 0 ? v1 * 1.2f : 0.0f,   /* only one voice sounds; the mixer level is constant */
+                g2 = tone_sel == 1 ? v2 * 1.2f : 0.0f;
     int s;
     for (s = 0; s < OM_NSTR; s++) {
         str_t *v = &str[s];
