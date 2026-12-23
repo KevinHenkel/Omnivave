@@ -1152,7 +1152,7 @@ static void draw_pads_tall(int32_t y0, int32_t h)
  * strings and the keyboard, the current choice lit. It stays while the knob turns, a moment after. */
 static void draw_pad_popup(void)
 {
-    char items[16][8];
+    char items[24][8];                        /* the largest chord family (major, 24) */
     int knob = ui.popup_knob, n = 0, sel = -1, i;
     const char *title;
     if (knob == 0) {                                /* the root: the twelve keys, C to B */

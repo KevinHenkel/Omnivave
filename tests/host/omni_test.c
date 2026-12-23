@@ -62,10 +62,10 @@ int main(void)
     om_voicing(0, CH_7, 0, 0, h, c, &bass);
     check("C7 is a triad without its fifth: C E Bb", c[0] == 60 && c[1] == 64 && c[2] == 58);
     om_voicing(0, CH_9, 0, 0, h, c, &bass);
-    check("C9: three windows of five (C E G Bb D), the root on top",
-          h[0] == 48 && h[4] == 50 && h[5] == 60 && h[9] == 62 && h[10] == 72 && h[14] == 74 && h[15] == 84);
-    check("C9: chord C4 E4 G3 Bb3 D4, bass C2",
-          c[0] == 60 && c[1] == 64 && c[2] == 55 && c[3] == 58 && c[4] == 62 && bass == 36);
+    check("C9: four windows of four (C E Bb D)",
+          h[0] == 48 && h[1] == 52 && h[4] == 60 && h[5] == 64 && h[6] == 58 && h[7] == 62 && h[12] == 84);
+    check("C9: chord C4 E4 Bb3 D4, bass C2",
+          c[0] == 60 && c[1] == 64 && c[2] == 58 && c[3] == 62 && bass == 36);
     om_voicing(0, CH_11, 0, 0, h, c, &bass);
     check("C11: four windows (C G Bb F), no root on top", h[0] == 48 && h[3] == 53 && h[15] == 89 && c[3] == 65);
     om_voicing(0, CH_MAJ, 2, 1, h, c, &bass);
@@ -106,16 +106,16 @@ int main(void)
     run(44100 / 256);
     check("let go: both end within 1 s", om_chord_level == 0.0f && om_bass_level == 0.0f);
 
-    {   /* a five-note chord: every voice sounds, and changing to a smaller one releases the extra voices */
+    {   /* a four-note chord: every voice sounds, and changing to a smaller one releases the extra voices */
         om_chord(0, CH_9);
         ch_on = 0;
         om_gate(1);
         run(10);
-        check("C9 held: five chord voices on (channel 2)", ch_on == 5);
+        check("C9 held: four chord voices on (channel 2)", ch_on == 4);
         ch_on = ch_off = 0;
         om_chord(0, CH_MAJ);
         run(1);
-        check("C9 to C: the two extra voices released", ch_off == 2 && ch_on == 0);
+        check("C9 to C: the extra voice released, the 7th becomes the 5th", ch_off == 2 && ch_on == 1);
         om_gate(0);
         run(44100 / 256);
     }

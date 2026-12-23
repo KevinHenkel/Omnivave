@@ -246,7 +246,6 @@ static void fm1_main(void)
     }
     lcd_init();
     palette_set(1);
-    splash();
     if (om_dbg.magic != DBG_MAGIC) {
         memset(&om_dbg, 0, sizeof om_dbg);
         om_dbg.magic = DBG_MAGIC;
@@ -293,6 +292,7 @@ static void fm1_main(void)
         panel_setup();                              /* OCT- + OCT+ held at power-on */
     fm1_delay_ms(400);
     ui_init();
+    splash();                                 /* arm the splash at the first frame, not 400 ms early */
 
     for (;;) {
         fm1_wdt_feed();
