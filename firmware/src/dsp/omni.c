@@ -90,7 +90,7 @@ const int8_t OM_TYPE_TONES[CH_NTYPES][OM_NCHORD] = {
 
 
 static const om_param_t PARAMS[P_NPARAMS] = {
-    {"Voice 1", 0, 100, 80}, {"Voice 2", 0, 100, 45}, {"Sustain", 0, 100, 50}, {"Chord", 0, 100, 60},
+    {"Voice 1", 0, 100, 80}, {"Voice 2", 0, 100, 80}, {"Sustain", 0, 100, 50}, {"Chord", 0, 100, 0},
     {"Rhythm", 0, OM_NRHYTHM - 1, 0}, {"Tempo", 60, 240, 116}, {"Drums", 0, 100, 70}, {"Auto bass", 0, 1, 1},
     {"Mix", 0, 100, 0}, {"Time", 0, 100, 55}, {"Tune", -50, 50, 0}, {"Repeats", 0, 100, 25},
     {"Transpose", -6, 6, 0}, {"Octave", -1, 1, 0}, {"Width", 0, 100, 0}, {"MIDI out", 0, 1, 1},

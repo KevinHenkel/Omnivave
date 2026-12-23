@@ -419,9 +419,11 @@ static void knob_set(int k, int v)
         g_vsel = v;
         om_tsel(v);                              /* the tone and the volume now ride this voice */
     } else if (k == K_VOLSEL) {
-        int p = g_vsel ? P_VOICE2 : P_VOICE1;
-        proj.par[p] = (int16_t)v;
-        om_set(p, v);
+        /* one shared volume: both voices carry the same value, so switching voices holds it constant */
+        proj.par[P_VOICE1] = (int16_t)v;
+        proj.par[P_VOICE2] = (int16_t)v;
+        om_set(P_VOICE1, v);
+        om_set(P_VOICE2, v);
     }
     mark_dirty();
 }

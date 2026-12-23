@@ -3,7 +3,7 @@
 wait 200
 listen
 wait 100
-said Play page: Voice 1, Vol 80, Chord 60, Tone 0. Chord C major. Rhythm Rock 1, tempo 116, stopped
+said Play page: Voice 1, Vol 80, Chord 0, Tone 0. Chord C major. Rhythm Rock 1, tempo 116, stopped
 # a page settles before it is said
 tap SEQ
 wait 300
@@ -67,7 +67,7 @@ wait 300
 said Envelope page: Attack 0, Sustain 50, Reverse Off
 tap HOME
 wait 300
-said Play page: Voice 1, Vol 80, Chord 60, Tone 0
+said Play page: Voice 1, Vol 80, Chord 0, Tone 0
 # the transport
 tap PLAY
 wait 50
