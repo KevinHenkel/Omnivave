@@ -808,12 +808,16 @@ static void render_strings(uint32_t n)
                     float f = pos - (float)i, a = (float)smp[i],
                           b = (float)smp[i + 1 < (int)slen ? i + 1 : (int)slen - 1];
                     o = (a + (b - a) * f) * (1.0f / 32768.0f) * g * lvl * V->gain;
-                    if (tone_mode) {                    /* 4 poles: four one-poles in cascade */
+                    if (tone_mode == 1) {               /* high-pass: 2 poles */
+                        v->t1 += tone_a * (o - v->t1);
+                        v->t2 += tone_a * (v->t1 - v->t2);
+                        o -= v->t2;
+                    } else if (tone_mode) {             /* low-pass: 4 poles */
                         v->t1 += tone_a * (o - v->t1);
                         v->t2 += tone_a * (v->t1 - v->t2);
                         v->t3 += tone_a * (v->t2 - v->t3);
                         v->t4 += tone_a * (v->t3 - v->t4);
-                        o = tone_mode == 1 ? (o - v->t4) : v->t4;
+                        o = v->t4;
                     }
                     if (pos > (float)slen - 64.0f)        /* the tail fades, so the end is clean */
                         o *= ((float)slen - pos) * (1.0f / 64.0f);
@@ -883,12 +887,16 @@ static void render_strings(uint32_t n)
             {                                       /* the tone filter rides the selected voice only */
                 float xa = tone_sel == 0 ? y1 * g1 : y2 * g2,
                       xo = tone_sel == 0 ? y2 * g2 : y1 * g1;
-                if (tone_mode) {                    /* 4 poles: four one-poles in cascade */
+                if (tone_mode == 1) {               /* high-pass: 2 poles */
+                    v->t1 += tone_a * (xa - v->t1);
+                    v->t2 += tone_a * (v->t1 - v->t2);
+                    xa -= v->t2;
+                } else if (tone_mode) {             /* low-pass: 4 poles */
                     v->t1 += tone_a * (xa - v->t1);
                     v->t2 += tone_a * (v->t1 - v->t2);
                     v->t3 += tone_a * (v->t2 - v->t3);
                     v->t4 += tone_a * (v->t3 - v->t4);
-                    xa = tone_mode == 1 ? (xa - v->t4) : v->t4;
+                    xa = v->t4;
                 }
                 o = (xa + xo) * g * V->gain;
             }

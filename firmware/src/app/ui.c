@@ -1767,6 +1767,7 @@ static void speak_dump(void)
  * its top. It is frame driven (ui_frame draws it), so it animates on the emu and the host sim too */
 static uint32_t splash_t0;
 static uint8_t splash_on;
+static uint32_t splash_step = 0xFFFFFFFFu;    /* the last letter step drawn; the splash only repaints on a change */
 
 /* one handwriting letter: a pen polyline (and the join to the next letter) in 240x120 row coords,
  * points stored x,y interleaved */
@@ -1953,6 +1954,7 @@ void ui_splash(void)
 {
     splash_on = 1;
     splash_t0 = plat_ms();
+    splash_step = 0xFFFFFFFFu;                /* force the first repaint */
 }
 
 void ui_init(void)
@@ -1975,7 +1977,13 @@ void ui_frame(void)
         if (plat_ms() - splash_t0 >= 900u)     /* last E at 0.7 s, then a 0.2 s pause */
             splash_on = 0;
         else {
-            draw_splash();
+            /* the picture only changes when a new letter lands (every 100 ms); repainting on every frame
+             * made the hardware flicker, so it redraws just on the step change */
+            uint32_t st = (plat_ms() - splash_t0) / 100u;
+            if (st != splash_step) {
+                splash_step = st;
+                draw_splash();
+            }
             return;
         }
     }
