@@ -119,7 +119,7 @@ static const theme_t THEMES[] = {
  * harp colour". Cool, Modern, Classy and Rocket name one; the rest keep their harp tint */
 static const uint16_t STRUM_HI[NTHEMES] = {[0] = RGB(28, 129, 165), [1] = RGB(16, 93, 230), [4] = RGB(74, 109, 156),
                                            [9] = RGB(230, 57, 66)};
-static theme_t kth = THEMES[0];
+static theme_t kth;                             /* set to THEMES[0] in ui_init (not a constant init) */
 static uint32_t theme_gen;                 /* bumped on every switch: each band's signature carries it, so the
                                            * whole screen repaints at once, not just the knob band */
 static void theme_set(uint32_t i) { kth = THEMES[i % (uint32_t)NTHEMES]; theme_gen++; }
@@ -1923,6 +1923,7 @@ void ui_splash(void)
 
 void ui_init(void)
 {
+    kth = THEMES[0];                            /* the default theme, before any kth.bg is read */
     memset(&ui, 0, sizeof ui);
     ui.pad = -1;
     ui.touched = -1;
