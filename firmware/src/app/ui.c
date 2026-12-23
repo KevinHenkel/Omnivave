@@ -1230,10 +1230,13 @@ static void draw_pad_popup(void)
 
 static void draw_transpose_popup(void);
 
+static int g_main_redrew;                  /* did draw_main composite this frame? the popup rides on it */
+static uint32_t g_sig_tp = 0xFFFFFFFFu;   /* the transpose popup's last drawn value */
 static void draw_main(void)
 {
     char name[16], notes[24];
     uint32_t h = hash(2166136261u, ui.view), s;
+    g_main_redrew = 0;
     for (s = 0; s < OM_NSTR; s++)
         h = hash(h, (uint32_t)(om_str_level[s] * 24.0f) | (uint32_t)om_str_note[s] << 8);
     h = hash(hash(h, (uint32_t)ui.pad | ui.pad_sel << 8 | ui.root << 16 | ui.type << 24),
@@ -1250,6 +1253,7 @@ static void draw_main(void)
     if (h == ui.sig[1])
         return;
     ui.sig[1] = h;
+    g_main_redrew = 1;
     cv_begin(240, MAIN_H, K_BG);
     chord_name(ui.root, ui.type, name);
     {   /* the chord: its name, big, and its notes */
@@ -1979,8 +1983,16 @@ void ui_frame(void)
     draw_header();
     draw_main();
     draw_knobs();
-    if (ui.popup_knob == 4 && plat_ms() < ui.popup_until)
-        draw_transpose_popup();                   /* the list stands last, over all of it */
+    if (ui.popup_knob == 4 && plat_ms() < ui.popup_until) {
+        /* the list stands last, over all of it. It is only recomposited when its value changed or the
+         * screen under it redrew, so holding it steady does not flicker on every frame */
+        uint32_t hs = hash((uint32_t)proj.par[P_TRANSPOSE], 0x74A9u);
+        if (hs != g_sig_tp || g_main_redrew) {
+            g_sig_tp = hs;
+            draw_transpose_popup();
+        }
+    } else
+        g_sig_tp = 0xFFFFFFFFu;                   /* closed: the next opening always draws */
     leds();
     speak();
     ann_tick(plat_ms());
