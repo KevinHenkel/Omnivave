@@ -94,11 +94,11 @@ expect padroot10 7
 expect padtype10 12
 # the Maj knob walks the Maj family's list (major and dominant chords), wrapping past the ends
 spin K2 9
-expect padtype10 14
+expect padtype10 45
 spin K2 10
-expect padtype10 19
+expect padtype10 31
 spin K2 9
-expect padtype10 23
+expect padtype10 15
 spin K2 -28
 expect padtype10 12
 shot chords.png

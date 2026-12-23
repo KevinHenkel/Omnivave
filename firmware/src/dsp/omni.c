@@ -47,7 +47,7 @@ const char *const OM_TYPE_NAME[CH_NTYPES] = {"",
                                              "m9",
                                              "b5",
                                              "7alt",
-                                             TRI "75",
+                                             TRI "7_5",
                                              TRI "b9",
                                              "m+2",
                                              "m6b5",
@@ -56,13 +56,19 @@ const char *const OM_TYPE_NAME[CH_NTYPES] = {"",
                                              "m" TRI "7",
                                              "m9" TRI "7",
                                              TRI "7b5",
-                                             TRI "7#5"};
+                                             TRI "7#5",
+                                              "13b9",
+                                              "9_13",
+                                              "m69",
+                                              TRI "#11",
+                                              "7b13",
+                                              "7susb9"};
 const char *const OM_NOTE_NAME[12] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
 /* the tones (semitones over the root); the third tone of a 7th is the 7th, as on the OM. An 11th drops
  * its 9th, a 13th its 9th and 11th; a dim7's last tone (the root again) is left out, the register
  * holding it once. Unused slots are 0 and never played (OM_TYPE_NTONES). */
 const uint8_t OM_TYPE_NTONES[CH_NTYPES] = {3, 3, 3, 3, 4, 3, 3, 3, 4, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
-                                           4, 4, 4, 4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4};
+                                           4, 4, 4, 4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4};
 const int8_t OM_TYPE_TONES[CH_NTYPES][OM_NCHORD] = {
     {0, 4, 7, 0, 0},          {0, 3, 7, 0, 0},          {0, 4, 10, 0, 0},         {0, 4, 11, 0, 0},
     {0, 3, 7, 10, 0},         {0, 3, 6, 0, 0},          {0, 4, 8, 0, 0},          {0, 5, 7, 0, 0},
@@ -74,7 +80,13 @@ const int8_t OM_TYPE_TONES[CH_NTYPES][OM_NCHORD] = {
     {0, 3, 10, 14, 0},        {0, 4, 6, 0, 0},          {0, 4, 10, 20, 0},        {0, 4, 7, 11, 0},
     {0, 4, 11, 13, 0},        {0, 2, 3, 7, 0},          {0, 3, 6, 9, 0},          {0, 3, 8, 9, 0},
     {0, 3, 8, 10, 0},         {0, 3, 7, 11, 0},         {0, 3, 11, 14, 0},
-    {0, 4, 6, 11, 0},         {0, 4, 8, 11, 0}};
+    {0, 4, 6, 11, 0},         {0, 4, 8, 11, 0},
+    {0, 4, 10, 1, 0},         /* 13b9 */
+    {0, 4, 14, 21, 0},        /* 913 */
+    {0, 3, 9, 14, 0},         /* m69 */
+    {0, 4, 7, 18, 0},         /* maj7 #11 */
+    {0, 4, 10, 8, 0},         /* 7b13 */
+    {0, 5, 10, 1, 0}};        /* 7sus b9 */
 
 
 static const om_param_t PARAMS[P_NPARAMS] = {
@@ -748,7 +760,7 @@ static void render_strings(uint32_t n)
             const int16_t *smp = V->sample;
             const uint32_t slen = V->slen;
             const float rate = tunefac * fm_exp2f((float)(v->note - V->sref) * (1.0f / 12.0f)),
-                        lvl = (g1 + g2) * 0.5f;
+                        lvl = (g1 + g2);   /* the wavetables sum both voices; the one-shots match them */
             for (j = 0; j < n; j++) {
                 float o;
                 if (pos >= (float)slen - 1.0f) {  /* played out: the string ends */

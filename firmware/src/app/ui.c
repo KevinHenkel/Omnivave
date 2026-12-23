@@ -46,9 +46,9 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
 /* the three type knobs of the Chords page each walk one family of chord types: Maj (major and
  * dominant), Min (minor), Other (dim, aug, sus). The entries are type indices; the knob turns the
  * chord through its family's list, the popup shows the whole list */
-static const uint8_t CAT_MAJ[] = {0, 29, 10, 30, 3, 31, 39, 40, 19, 12, 8, 2, 18, 20, 21, 22, 27, 23, 14, 15};
-static const uint8_t CAT_MIN[] = {1, 33, 11, 34, 35, 4, 16, 36, 37, 28, 38, 25, 26};
-static const uint8_t CAT_OTH[] = {6, 5, 17, 7, 9, 13, 24};
+static const uint8_t CAT_MAJ[] = {0, 29, 10, 30, 3, 31, 39, 40, 44, 19, 12, 8, 2, 14, 15, 18, 42, 20, 21, 45, 22, 27, 23, 41};
+static const uint8_t CAT_MIN[] = {1, 33, 11, 34, 35, 43, 4, 16, 36, 37, 28, 38, 25, 26};
+static const uint8_t CAT_OTH[] = {6, 5, 17, 7, 9, 13, 24, 46};
 static const uint8_t *const CATS[3] = {CAT_MAJ, CAT_MIN, CAT_OTH};
 static const int CAT_LEN[3] = {(int)sizeof CAT_MAJ, (int)sizeof CAT_MIN, (int)sizeof CAT_OTH};
 static int cat_of(int k) { return k == K_PADMAJ ? 0 : k == K_PADMIN ? 1 : k == K_PADOTH ? 2 : -1; }
@@ -1462,7 +1462,9 @@ static const char *const TYPE_SAID[CH_NTYPES] = {"major",     "minor",       "7"
                                                  "major flat 9", "minor add 2", "minor 6 flat 5",
                                                  "minor 6 sharp 5", "minor 7 sharp 5", "minor major 7",
                                                  "minor 9 major 7",
-                                                 "major 7 flat 5", "major 7 sharp 5"};
+                                                 "major 7 flat 5", "major 7 sharp 5",
+                                                  "13 flat 9", "9 13", "minor 6 9",
+                                                  "major 7 sharp 11", "7 flat 13", "7 suspended flat 9"};
 
 static void sp_cat(const char *s)
 {
@@ -1726,17 +1728,197 @@ static void speak_dump(void)
 }
 #endif
 
-/* the boot splash: OMNIVAVE fills the screen, OMNI over VAVE, in the chord teal, on the navy */
-static void ui_splash(void)
+/* the boot splash: OMNIVAVE fills the screen, OMNI over VAVE. The letters draw in one at a time over
+ * one second, off-white with a touch of the theme's accent, each landing under a brief white glimmer on
+ * its top. It is frame driven (ui_frame draws it), so it animates on the emu and the host sim too */
+static uint32_t splash_t0;
+static uint8_t splash_on;
+
+/* one handwriting letter: a pen polyline (and the join to the next letter) in 240x120 row coords,
+ * points stored x,y interleaved */
+typedef struct {
+    int16_t xy[16];
+    uint8_t n;                       /* pen points */
+    int16_t tx, ty;                  /* join from this letter's end to the next letter's start */
+} cursive_t;
+
+/* "omni" and "vave" as connected cursive pen strokes, drawn in the splash */
+static const cursive_t CURS_OMNI[4] = {
+    {{62, 58, 52, 50, 44, 58, 50, 68, 60, 62, 56, 52, 0, 0, 0, 0}, 6, 66, 68},    /* o */
+    {{66, 68, 66, 56, 70, 50, 74, 56, 74, 68, 78, 50, 82, 56, 82, 68}, 8, 86, 68}, /* m */
+    {{86, 68, 86, 56, 90, 50, 94, 56, 94, 68, 0, 0, 0, 0, 0, 0}, 5, 98, 68},      /* n */
+    {{98, 68, 98, 56, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 2, 0, 0},             /* i (+ dot) */
+};
+static const cursive_t CURS_VAVE[4] = {
+    {{52, 56, 58, 68, 64, 56, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 3, 68, 62},         /* v */
+    {{70, 58, 64, 54, 60, 60, 64, 68, 70, 64, 70, 56, 0, 0, 0, 0}, 6, 74, 68},   /* a */
+    {{74, 56, 80, 68, 86, 56, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 3, 90, 62},         /* v */
+    {{96, 62, 90, 56, 88, 62, 92, 68, 98, 64, 0, 0, 0, 0, 0, 0}, 5, 0, 0},       /* e */
+};
+
+/* lay one pen stroke: Catmull-Rom through the control points (smooth handwriting), slanted, thick */
+static void pen(const cursive_t *c, uint16_t col, float S, float ox, float oy)
 {
-    lcd_fill(0, 0, 240, 240, K_BG);
-    cv_begin(240, 120, K_BG);
-    cv_text_scaled((240 - text_w(&FONT_L, "OMNI") * 3) / 2, 12, &FONT_L, "OMNI", K_CHORD, 3);
-    cv_blit(0, 0);
-    cv_begin(240, 120, K_BG);
-    cv_text_scaled((240 - text_w(&FONT_L, "VAVE") * 3) / 2, 12, &FONT_L, "VAVE", K_CHORD, 3);
-    cv_blit(0, 120);
+    int16_t px[10], py[10];
+    int m = 0, i, t;
+    for (i = 0; i < c->n && m < 9; i++) {
+        px[m] = c->xy[2 * i];
+        py[m] = c->xy[2 * i + 1];
+        m++;
+    }
+    if (c->tx && m < 10) {
+        px[m] = c->tx;
+        py[m] = c->ty;
+        m++;
+    }
+    if (m < 2)
+        return;
+#define P(i) (px[(i) < 0 ? 0 : (i) >= m ? m - 1 : (i)])
+#define Q(i) (py[(i) < 0 ? 0 : (i) >= m ? m - 1 : (i)])
+    for (i = 0; i + 1 < m; i++) {                            /* smooth each control segment */
+        int32_t lx = -1, ly = -1;
+        for (t = 0; t <= 4; t++) {
+            float u = t / 4.0f, u2 = u * u, u3 = u2 * u;
+            float x = 0.5f * (2 * P(i) + (-P(i - 1) + P(i + 1)) * u +
+                              (2 * P(i - 1) - 5 * P(i) + 4 * P(i + 1) - P(i + 2)) * u2 +
+                              (-P(i - 1) + 3 * P(i) - 3 * P(i + 1) + P(i + 2)) * u3);
+            float y = 0.5f * (2 * Q(i) + (-Q(i - 1) + Q(i + 1)) * u +
+                              (2 * Q(i - 1) - 5 * Q(i) + 4 * Q(i + 1) - Q(i + 2)) * u2 +
+                              (-Q(i - 1) + 3 * Q(i) - 3 * Q(i + 1) + Q(i + 2)) * u3);
+            int32_t X = (int32_t)(ox + (x + (70.0f - y) * 0.3f) * S);   /* the slant */
+            int32_t Y = (int32_t)(oy + y * S);
+            if (lx >= 0) {
+                cv_line(lx, ly, X, Y, col);
+                cv_line(lx, ly + 1, X, Y + 1, col);          /* thicken the pen */
+            }
+            lx = X;
+            ly = Y;
+        }
+    }
+#undef P
+#undef Q
+}
+
+static void draw_cursive(const cursive_t *L, int count, int shown, uint16_t ink, uint16_t glow,
+                         uint32_t el, int base)
+{
+    int32_t minx = 999, maxx = -999, miny = 999, maxy = -999, i, j;
+    float sw, sh, S, ox, oy;
+    for (i = 0; i < count; i++)                              /* bounds of the whole word: centred, sized */
+        for (j = 0; j < L[i].n; j++) {
+            if (L[i].xy[2 * j] < minx)
+                minx = L[i].xy[2 * j];
+            if (L[i].xy[2 * j] > maxx)
+                maxx = L[i].xy[2 * j];
+            if (L[i].xy[2 * j + 1] < miny)
+                miny = L[i].xy[2 * j + 1];
+            if (L[i].xy[2 * j + 1] > maxy)
+                maxy = L[i].xy[2 * j + 1];
+        }
+    sw = (float)(maxx - minx);
+    sh = (float)(maxy - miny);
+    S = sw > 0.0f ? 200.0f / sw : 2.0f;
+    if (sh * S > 96.0f)
+        S = 96.0f / sh;
+    ox = (240.0f - sw * S) / 2.0f - (float)minx * S;
+    oy = (120.0f - sh * S) / 2.0f - (float)miny * S;
+    for (i = 0; i < count && base + i < shown; i++) {
+        const cursive_t *c = &L[i];
+        uint16_t col = (el - (uint32_t)(base + i) * 125u < 120u) ? glow : ink;
+        pen(c, col, S, ox, oy);
+        if (i == 3 && base == 0) {                            /* the dot on the i */
+            int32_t X = (int32_t)(ox + (c->xy[0] + (70 - 48) * 0.3f) * S);
+            int32_t Y = (int32_t)(oy + 48 * S);
+            cv_rect(X, Y, 2, 2, col);
+        }
+        if (col == glow) {                                    /* glimmer across the letter's top */
+            int32_t t = 999, lo = 999, hi = -999;
+            for (j = 0; j < c->n; j++) {
+                int32_t Y = (int32_t)(oy + c->xy[2 * j + 1] * S);
+                int32_t X = (int32_t)(ox + c->xy[2 * j] * S);
+                if (Y < t)
+                    t = Y;
+                if (X < lo)
+                    lo = X;
+                if (X > hi)
+                    hi = X;
+            }
+            cv_rect(lo, t, hi - lo, 2, RGB(255, 255, 255));
+        }
+    }
+#undef CX
+}
+
+/* the splash face carries only the logo's letters, in SP_CHARS order; map a character to its glyph */
+static int sp_idx(char c)
+{
+    static const char S[] = "OMNAIVE";
+    int i;
+    for (i = 0; i < 7; i++)
+        if (S[i] == c)
+            return i;
+    return 0;
+}
+
+/* draw one glyph (the splash face is indexed, not first..last), returns the next pen x */
+static int32_t cv_glyph(int32_t x, int32_t y, const felucca_font_t *f, int gi, uint16_t c)
+{
+    uint32_t r = c >> 11, g = (c >> 5) & 63u, b = c & 31u;
+    uint32_t w = f->bw[gi], bpr = (w + 1u) / 2u, gx, gy;
+    const uint8_t *gd = f->data + f->off[gi];
+    for (gy = 0; gy < f->h; gy++)
+        for (gx = 0; gx < w; gx++) {
+            uint32_t a = gd[gy * bpr + gx / 2u];
+            a = (gx & 1u) ? (a & 15u) : (a >> 4);
+            if (!a)
+                continue;
+            int32_t px = x - f->pad + (int32_t)gx, py = y + (int32_t)gy + cv_oy;
+            if ((uint32_t)px >= cv_w || py < cv_y0 || py >= cv_y1)
+                continue;
+            if (a == 15u) {
+                cv_px[(uint32_t)py * cv_w + (uint32_t)px] = swap16(c);
+            } else {
+                uint32_t bg = swap16(cv_px[(uint32_t)py * cv_w + (uint32_t)px]);
+                uint32_t br = bg >> 11, bgg = (bg >> 5) & 63u, bb = bg & 31u;
+                uint32_t nr = (r * a + br * (15u - a)) / 15u, ng = (g * a + bgg * (15u - a)) / 15u,
+                         nb = (b * a + bb * (15u - a)) / 15u;
+                cv_px[(uint32_t)py * cv_w + (uint32_t)px] = swap16((nr << 11) | (ng << 5) | nb);
+            }
+        }
+    return x + f->adv[gi];
+}
+
+static void draw_splash(void)
+{
+    static const char *const ROWS[2] = {"OMNI", "VAVE"};
+    const uint32_t el = plat_ms() - splash_t0;
+    const uint16_t front = RGB(0, 255, 156), back = RGB(19, 90, 116);
+    const int step = 112;                                    /* the rows overlap at 111 pt */
+    int shown = (int)(el / 100u) + 1, row;                    /* eight letters, faster, then a pause */
+    lcd_fill(0, 0, 240, 240, RGB(14, 61, 79));
+    for (row = 0; row < 2; row++) {
+        const char *w = ROWS[row];
+        int32_t wd = 0, x, y = row * step - row * 120, j;     /* row-local canvas Y */
+        for (j = 0; w[j]; j++)
+            wd += FONT_SP.adv[sp_idx(w[j])];
+        x = (240 - wd) / 2;
+        cv_begin(240, 120, RGB(14, 61, 79));
+        for (j = 0; w[j] && row * 4 + j < shown; j++) {       /* both layers land together */
+            int32_t x0 = x;
+            cv_glyph(x - 2, y - 2, &FONT_SP, sp_idx(w[j]), back);
+            x = cv_glyph(x, y, &FONT_SP, sp_idx(w[j]), front);
+            if (el - (uint32_t)(row * 4 + j) * 100u < 100u)
+                cv_rect(x0, y, x - x0, 2, RGB(255, 255, 255));
+        }
+        cv_blit(0, row * 120);
+    }
     lcd_sync();
+}
+
+void ui_splash(void)
+{
+    splash_on = 1;
+    splash_t0 = plat_ms();
 }
 
 void ui_init(void)
@@ -1754,6 +1936,14 @@ void ui_init(void)
 
 void ui_frame(void)
 {
+    if (splash_on) {                           /* the boot splash draws in, letter by letter */
+        if (plat_ms() - splash_t0 >= 900u)     /* last E at 0.7 s, then a 0.2 s pause */
+            splash_on = 0;
+        else {
+            draw_splash();
+            return;
+        }
+    }
     input();
     draw_header();
     draw_main();

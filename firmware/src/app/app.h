@@ -69,6 +69,7 @@ int patch_custom(int slot);              /* slot 1..20: 1 if it holds settings o
 
 void ui_init(void);
 void ui_frame(void);
+void ui_splash(void);
 void ui_input_only(void);
 int ui_dirty(void);
 void ui_say(const char *a, const char *b);

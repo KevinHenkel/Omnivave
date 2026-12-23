@@ -43,7 +43,7 @@ class Omni extends AudioWorkletProcessor {
         this.ex.web_store_set_len(+obj, b.length);
       }
       this.sentWrites = this.ex.web_store_writes();
-      this.ex.web_master(m.master ?? 2800);
+      this.ex.web_master(m.master ?? 1593);
       this.ex.web_boot();
       this.port.postMessage({ type: "ready" });
     } else if (!this.ex) {

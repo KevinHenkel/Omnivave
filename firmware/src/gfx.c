@@ -185,7 +185,6 @@ static int32_t cv_text(int32_t x, int32_t y, const felucca_font_t *f, const char
 static int32_t cv_text_scaled(int32_t x, int32_t y, const felucca_font_t *f, const char *s, uint16_t c,
                               int scale)
 {
-    uint32_t r = c >> 11, g = (c >> 5) & 63u, b = c & 31u;
     for (; *s; s++) {
         uint32_t gi = glyph(f, (uint8_t)*s), gx, gy, w, bpr;
         const uint8_t *gd;
@@ -196,8 +195,8 @@ static int32_t cv_text_scaled(int32_t x, int32_t y, const felucca_font_t *f, con
             for (gx = 0; gx < w; gx++) {
                 uint32_t a = gd[gy * bpr + gx / 2u];
                 a = (gx & 1u) ? (a & 15u) : (a >> 4);
-                if (!a)
-                    continue;
+                if (a < 8u)
+                    continue;                     /* crisp: a hard edge, no blended halo */
                 int32_t px = x - (int32_t)f->pad * scale + (int32_t)gx * scale,
                         py = y + (int32_t)gy * scale + cv_oy, sy, sx;
                 for (sy = 0; sy < scale; sy++)
@@ -205,15 +204,7 @@ static int32_t cv_text_scaled(int32_t x, int32_t y, const felucca_font_t *f, con
                         int32_t qx = px + sx, qy = py + sy;
                         if ((uint32_t)qx >= cv_w || qy < cv_y0 || qy >= cv_y1)
                             continue;
-                        if (a == 15u) {
-                            cv_px[(uint32_t)qy * cv_w + (uint32_t)qx] = swap16(c);
-                        } else {
-                            uint32_t bg = swap16(cv_px[(uint32_t)qy * cv_w + (uint32_t)qx]);
-                            uint32_t br = bg >> 11, bgg = (bg >> 5) & 63u, bb = bg & 31u;
-                            uint32_t nr = (r * a + br * (15u - a)) / 15u, ng = (g * a + bgg * (15u - a)) / 15u,
-                                     nb = (b * a + bb * (15u - a)) / 15u;
-                            cv_px[(uint32_t)qy * cv_w + (uint32_t)qx] = swap16((nr << 11) | (ng << 5) | nb);
-                        }
+                        cv_px[(uint32_t)qy * cv_w + (uint32_t)qx] = swap16(c);
                     }
             }
         x += (int32_t)f->adv[gi] * scale;

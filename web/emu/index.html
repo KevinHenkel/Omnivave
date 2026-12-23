@@ -292,7 +292,7 @@ const TIP = { FX: "Sound page", SEL: "Chords page: press a black key, then KNOB 
   KNOB1: "The first value on the screen", KNOB2: "The second value on the screen", KNOB3: "The third value on the screen",
   KNOB4: "The fourth value on the screen" };
 const gKnobs = group("Knobs"), gButtons = group("Buttons"), gChords = group("Chord keys (black)"), gStrum = group("Strum keys (white)");
-let master = 2800;
+let master = 1593;               /* 11 o'clock on the -135..+135 sweep */
 const masterPct = () => Math.round(master * 100 / 4096);
 for (const [label, k] of Object.entries(knobs)) {
   if (k.role === "master")      // the volume has a value: a slider

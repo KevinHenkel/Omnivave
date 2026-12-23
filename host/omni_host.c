@@ -321,6 +321,10 @@ static void boot(void)
     project_apply();
     lcd_fill(0, 0, 240, 240, 0);
     ui_init();
+#ifdef OM_WEB
+    ui_splash();                             /* the emu shows the boot splash too, like the device;
+                                              * the host sim's scripts need the first frames for input */
+#endif
 }
 
 static void run_ms(uint32_t ms)
