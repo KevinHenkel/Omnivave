@@ -62,13 +62,17 @@ const char *const OM_TYPE_NAME[CH_NTYPES] = {"",
                                               "m69",
                                               TRI "#11",
                                               "7b13",
-                                              "7susb9"};
+                                              "7susb9",
+                                               "seq1",
+                                               "seq2",
+                                               "seq3",
+                                               "seq4"};
 const char *const OM_NOTE_NAME[12] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
 /* the tones (semitones over the root); the third tone of a 7th is the 7th, as on the OM. An 11th drops
  * its 9th, a 13th its 9th and 11th; a dim7's last tone (the root again) is left out, the register
  * holding it once. Unused slots are 0 and never played (OM_TYPE_NTONES). */
 const uint8_t OM_TYPE_NTONES[CH_NTYPES] = {3, 3, 3, 3, 4, 3, 3, 3, 4, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
-                                           4, 4, 4, 4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4};
+                                           4, 4, 4, 4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4};
 const int8_t OM_TYPE_TONES[CH_NTYPES][OM_NCHORD] = {
     {0, 4, 7, 0, 0},          {0, 3, 7, 0, 0},          {0, 4, 10, 0, 0},         {0, 4, 11, 0, 0},
     {0, 3, 7, 10, 0},         {0, 3, 6, 0, 0},          {0, 4, 8, 0, 0},          {0, 5, 7, 0, 0},
@@ -86,7 +90,11 @@ const int8_t OM_TYPE_TONES[CH_NTYPES][OM_NCHORD] = {
     {0, 3, 9, 14, 0},         /* m69 */
     {0, 4, 7, 18, 0},         /* maj7 #11 */
     {0, 4, 10, 8, 0},         /* 7b13 */
-    {0, 5, 10, 1, 0}};        /* 7sus b9 */
+    {0, 5, 10, 1, 0},         /* 7sus b9 */
+    {2, 3, 7, 8, 0},          /* seq 1: D Eb G Ab over C */
+    {0, 2, 3, 2, 0},          /* seq 2: C D Eb D */
+    {11, 0, 4, 5, 0},         /* seq 3: B C E F */
+    {0, 1, -5, -4, 0}};       /* seq 4: C C# G Ab (G, Ab an octave down) */
 
 
 static const om_param_t PARAMS[P_NPARAMS] = {

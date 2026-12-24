@@ -49,7 +49,7 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
  * chord through its family's list, the popup shows the whole list */
 static const uint8_t CAT_MAJ[] = {0, 29, 10, 30, 3, 31, 39, 40, 44, 19, 12, 8, 2, 14, 15, 18, 42, 20, 21, 45, 22, 27, 23, 41};
 static const uint8_t CAT_MIN[] = {1, 33, 11, 34, 35, 43, 4, 16, 36, 37, 28, 38, 25, 26};
-static const uint8_t CAT_OTH[] = {6, 5, 17, 7, 9, 13, 24, 46};
+static const uint8_t CAT_OTH[] = {6, 5, 17, 7, 9, 13, 24, 46, 47, 48, 49, 50};
 static const uint8_t *const CATS[3] = {CAT_MAJ, CAT_MIN, CAT_OTH};
 static const int CAT_LEN[3] = {(int)sizeof CAT_MAJ, (int)sizeof CAT_MIN, (int)sizeof CAT_OTH};
 static int cat_of(int k) { return k == K_PADMAJ ? 0 : k == K_PADMIN ? 1 : k == K_PADOTH ? 2 : -1; }
@@ -1489,7 +1489,8 @@ static const char *const TYPE_SAID[CH_NTYPES] = {"major",     "minor",       "7"
                                                  "minor 9 major 7",
                                                  "major 7 flat 5", "major 7 sharp 5",
                                                   "13 flat 9", "9 13", "minor 6 9",
-                                                  "major 7 sharp 11", "7 flat 13", "7 suspended flat 9"};
+                                                  "major 7 sharp 11", "7 flat 13", "7 suspended flat 9",
+                                                   "seq 1", "seq 2", "seq 3", "seq 4"};
 
 static void sp_cat(const char *s)
 {

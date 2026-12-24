@@ -32,6 +32,7 @@ enum {
     CH_MB5, CH_7ALT, CH_MAJ7S5, CH_MB9, CH_MADD2, CH_M6B5, CH_M6S5, CH_M7S5, CH_MMAJ7, CH_M9N7,
     CH_MAJ7B5, CH_MAJ7S5B,
     CH_13B9, CH_913, CH_M69, CH_MAJ7S11, CH_7B13, CH_7S4B9,
+    CH_SEQ1, CH_SEQ2, CH_SEQ3, CH_SEQ4,          /* the experiments, in the Other family */
     CH_NTYPES
 };
 extern const char *const OM_TYPE_NAME[CH_NTYPES];      /* "", "m", "7", "M7", "m7", "dim", "aug", "sus4", "add9", ... */
