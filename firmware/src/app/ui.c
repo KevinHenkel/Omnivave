@@ -1348,20 +1348,37 @@ static void draw_main(void)
 static void draw_transpose_popup(void)
 {
     char t[8];
-    int32_t v = proj.par[P_TRANSPOSE], k = 0;
+    int32_t v = proj.par[P_TRANSPOSE], i, k = 0;
     if (v > 0)
         t[k++] = '+';
     else if (v < 0)
         t[k++] = '-';
     itoa_u((uint32_t)(v < 0 ? -v : v), t + k);
     t[k] = 0;
-    const int32_t s = 150, x0 = (240 - s) / 2, y0 = (240 - s) / 2;  /* the square, centred on the screen */
-    cv_begin(s, s, K_PANEL);
-    cv_round(0, 0, s, s, 10, K_LINE);
-    cv_round(3, 3, s - 6, s - 6, 8, K_PANEL);
-    text_c(s / 2, 14, &FONT_XS, "TRANSPOSE", K_DIM);
-    text_c(s / 2, (s - 32) / 2 + 6, &FONT_L, t, K_TEXT);            /* the one big number, -6..+6 */
-    cv_blit(x0, y0);
+    cv_begin(240, 120, K_BG);
+    text_c(120, 4, &FONT_XS, "TRANSPOSE", K_DIM);
+    text_c(120, 22, &FONT_L, t, K_TEXT);                            /* the current value, big */
+    const int32_t cw = 17;                                          /* the scale -6..+6, 0 centred on the screen */
+    for (i = 0; i < 13; i++) {
+        int val = i - 6, m = 0, sel = (val == v);
+        if (val > 0)
+            t[m++] = '+';
+        else if (val < 0)
+            t[m++] = '-';
+        if (val == 0)
+            t[m++] = '0';
+        else {
+            itoa_u((uint32_t)(val < 0 ? -val : val), t + m);
+            while (t[m])
+                m++;
+        }
+        t[m] = 0;
+        int32_t cx = 120 + (i - 6) * cw;
+        if (sel)
+            cv_round(cx - 8, 66, 17, 22, 4, K_CHORD);
+        text_c(cx, 70, &FONT_XS, t, sel ? K_WHITE : K_DIM);
+    }
+    cv_blit(0, 60);
 }
 
 static void draw_knobs(void)
