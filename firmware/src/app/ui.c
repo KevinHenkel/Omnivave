@@ -1348,31 +1348,20 @@ static void draw_main(void)
 static void draw_transpose_popup(void)
 {
     char t[8];
-    const felucca_font_t *f = &FONT_XS;
-    int32_t v = proj.par[P_TRANSPOSE], i, px = 9, cw = 17;
-    cv_begin(240, 52, K_BG);
-    cv_round(px - 3, 0, 13 * cw + 6, 52, 6, K_LINE);
-    cv_round(px - 1, 2, 13 * cw + 2, 48, 5, K_PANEL);
-    text_c(120, 4, f, "TRANSPOSE", K_DIM);
-    for (i = 0; i < 13; i++) {
-        int val = i - 6, k = 0, sel = (val == v);
-        if (val > 0)
-            t[k++] = '+';
-        else if (val < 0)
-            t[k++] = '-';
-        if (val == 0)
-            t[k++] = '0';
-        else {
-            itoa_u((uint32_t)(val < 0 ? -val : val), t + k);
-            while (t[k])
-                k++;
-        }
-        t[k] = 0;
-        if (sel)
-            cv_round(px + i * cw + 1, 18, cw - 2, 28, 3, K_CHORD);
-        text_c(px + i * cw + cw / 2, 26, f, t, sel ? K_WHITE : K_TEXT);
-    }
-    cv_blit(0, 74);
+    int32_t v = proj.par[P_TRANSPOSE], k = 0;
+    if (v > 0)
+        t[k++] = '+';
+    else if (v < 0)
+        t[k++] = '-';
+    itoa_u((uint32_t)(v < 0 ? -v : v), t + k);
+    t[k] = 0;
+    const int32_t s = 150, x0 = (240 - s) / 2, y0 = (240 - s) / 2;  /* the square, centred on the screen */
+    cv_begin(s, s, K_PANEL);
+    cv_round(0, 0, s, s, 10, K_LINE);
+    cv_round(3, 3, s - 6, s - 6, 8, K_PANEL);
+    text_c(s / 2, 14, &FONT_XS, "TRANSPOSE", K_DIM);
+    text_c(s / 2, (s - 32) / 2 + 6, &FONT_L, t, K_TEXT);            /* the one big number, -6..+6 */
+    cv_blit(x0, y0);
 }
 
 static void draw_knobs(void)
