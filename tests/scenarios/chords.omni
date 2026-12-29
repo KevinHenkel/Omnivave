@@ -102,25 +102,16 @@ expect padtype10 15
 spin K2 -28
 expect padtype10 12
 shot chords.png
-# it never saves by itself: a restart brings back what was saved last
-wait 5000
-expect dirty 1
-expect store_writes 0
+# it saves itself after a quiet second: a restart brings the edits back
+wait 2000
+expect dirty 0
 reboot
 wait 100
-expect padroot10 9
-expect par12 0
-expect sync 0
-# the same changes again, then SAVE (the popup: SAVE again saves the free slot): they come back
-# after a restart (REC's SYNC START is the rhythm page's: there first)
-tap SEQ
-tap REC
-tap HOME
-turn SELECT 2
-tap SEL
-tapkey b10
-spin K1 -2
-spin K2 -2
+expect padroot10 7
+expect par12 2
+expect sync 1
+shot after_reboot.png
+# SAVE captures the played chords into a slot (the popup: SAVE again saves the free slot)
 tap SAVE
 expect saving 1
 tap SAVE
@@ -131,7 +122,6 @@ wait 100
 expect padroot10 7
 expect par12 2
 expect sync 1
-shot after_reboot.png
 # Setup's Strings: Ring at first, Follow after SAVE comes back after a restart. The slot now holds
 # its own pattern, so SAVE again asks: OCT+ yes, it is overwritten
 expect strings 0

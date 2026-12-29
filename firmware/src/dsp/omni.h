@@ -52,6 +52,9 @@ enum {
     P_ATTACK, P_REVERSE,                              /* the envelope page: attack swell, hard cut after the sustain */
     P_TONE,                                           /* the home page's tone: +50..-50, a 2-pole HP/LP on the
                                                         * selected voice (0 bypasses) */
+    P_BLEND,                                          /* the home page's voice blend: far left voice 1 only,
+                                                        * far right voice 2 only, the middle an even mix */
+    P_VOL,                                            /* the home page's volume: the whole instrument, 0..100 */
     P_NPARAMS
 };
 typedef struct {

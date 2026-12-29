@@ -10,7 +10,7 @@
 #define OM_VERSION "DEV"
 #endif
 #define PROJ_MAGIC 0x494E4D4Fu           /* "OMNI" */
-#define PROJ_FORMAT 2u                   /* 2: Lo-fi's slot became Chord rev (0.2); a format 1 loads */
+#define PROJ_FORMAT 3u                   /* 3: Blend and Vol joined the parameters; a format 1 loads, 2 resets */
 #define NPADS 11                         /* the black keys: chord buttons */
 #define NPROGS 99                        /* chord progressions: slot 1 (index 0) is the factory one, never saved
                                           * over; the other 98 are the user's */

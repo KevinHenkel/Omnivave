@@ -104,6 +104,7 @@ static const om_param_t PARAMS[P_NPARAMS] = {
     {"Transpose", -6, 6, 0}, {"Octave", -1, 1, 0}, {"Width", 0, 100, 0}, {"MIDI out", 0, 1, 1},
     {"Shape", 0, 2, 0}, {"Rate", 0, 100, 50}, {"Tremolo", 0, 100, 0}, {"Vibrato", 0, 100, 0},
     {"Attack", 0, 150, 0}, {"Reverse", 0, 100, 0}, {"Tone", -50, 50, 0},
+    {"Blend", 0, 100, 50}, {"Vol", 0, 100, 100},
 };
 
 const om_rhythm_t *om_rhythm(int i) { return &OM_RHYTHM[(unsigned)i < OM_NRHYTHM ? i : 0]; }
@@ -240,7 +241,7 @@ volatile uint8_t om_drum_hit;
 volatile uint8_t om_ext;
 
 static int16_t par[P_NPARAMS];
-static float tunefac = 1.0f, v1, v2, cvol, rvol, sus_rate;
+static float tunefac = 1.0f, v1, v2, cvol, rvol, sus_rate, mvol = 1.0f;
 /* the LFO (free-running, its phase 0..1) and the envelope page: tremolo and vibrato depths, the
  * strings' gain rise rate for the attack */
 static float lfo_ph, lfo_inc, trem_depth, vib_depth, atk_rate = 0.05f, rev_step = 1.0f;
@@ -536,6 +537,7 @@ static void apply(int p, int v)
     switch (p) {
     case P_VOICE1: v1 = (float)v * 0.01f; break;
     case P_VOICE2: v2 = (float)v * 0.01f; break;
+    case P_VOL: mvol = (float)v * 0.01f; break;      /* the home page's volume: the whole instrument */
     case P_SUSTAIN: sus_rate = (1.0f / OM_SR) / (0.366f + 2.734f * (float)v * 0.01f); break;
     case P_CHORD: cvol = (float)v * 0.01f; break;
     case P_RHYVOL: rvol = (float)v * 0.01f; break;
@@ -575,9 +577,9 @@ static void apply(int p, int v)
         break;
     case P_LFO_TREM: trem_depth = (float)v * 0.01f; break;
     case P_LFO_VIB: vib_depth = (float)v * 0.0005f; break;   /* +-5 % of the pitch at full */
-    case P_ATTACK:                                /* 0..150: ~20 ms to ~1.5 s, spread evenly (log); the
-          * rate is a one-pole per sample, ~95 % of the swell in T: rate = 3 / (T * SR) */
-        atk_rate = 0.0034014f * fm_exp2f(-(float)v * 0.041525f);
+    case P_ATTACK:                                /* 0..150: ~10 ms to ~750 ms, rising steadily (linear);
+          * the rate is a one-pole per sample, ~95 % of the swell in T: rate = 3 / (T * SR) */
+        atk_rate = 0.0068027f / (1.0f + 0.49333f * (float)v);
         break;
     case P_REVERSE:                               /* 0: off; above: the swell's length, 80 ms (tight) to
           * 2 s (long); rev_step is the swell's progress per sample (0..1 over the swell) */
@@ -768,8 +770,11 @@ static void lfo_run(uint32_t n)
 static void render_strings(uint32_t n)
 {
     const om_voice_t *V = &VOICES[voice];
-    const float g1 = tone_sel == 0 ? v1 * 1.2f : 0.0f,   /* only one voice sounds; the mixer level is constant */
-                g2 = tone_sel == 1 ? v2 * 1.2f : 0.0f;
+    const float b = (float)par[P_BLEND] * 0.01f,     /* the Voices knob: far left voice 1 only, far right
+                                                        * voice 2 only, the middle an even mix; the same
+                                                        * gain rides both voices, so neither sits back */
+                g1 = v1 * (1.0f - b) * 1.2f,
+                g2 = v2 * b * 1.2f;
     int s;
     for (s = 0; s < OM_NSTR; s++) {
         str_t *v = &str[s];
@@ -892,21 +897,19 @@ static void render_strings(uint32_t n)
                     }
                 }
             }
-            {                                       /* the tone filter rides the selected voice only */
-                float xa = tone_sel == 0 ? y1 * g1 : y2 * g2,
-                      xo = tone_sel == 0 ? y2 * g2 : y1 * g1;
+            {                                       /* the tone filter rides the whole harp */
+                o = (y1 * g1 + y2 * g2) * g * V->gain;
                 if (tone_mode == 1) {               /* high-pass: 2 poles */
-                    v->t1 += tone_a * (xa - v->t1);
+                    v->t1 += tone_a * (o - v->t1);
                     v->t2 += tone_a * (v->t1 - v->t2);
-                    xa -= v->t2;
+                    o -= v->t2;
                 } else if (tone_mode) {             /* low-pass: 4 poles */
-                    v->t1 += tone_a * (xa - v->t1);
+                    v->t1 += tone_a * (o - v->t1);
                     v->t2 += tone_a * (v->t1 - v->t2);
                     v->t3 += tone_a * (v->t2 - v->t3);
                     v->t4 += tone_a * (v->t3 - v->t4);
-                    xa = v->t4;
+                    o = v->t4;
                 }
-                o = (xa + xo) * g * V->gain;
             }
             mixl[j] += o * gl;
             mixr[j] += o * gr;
@@ -1042,8 +1045,8 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
         mixr[j] *= trem;
         send[j] *= trem;
         delay(send[j], &wl, &wr);
-        l = (mixl[j] + wl * dly_mix) * 0.42f * gain;
-        r = (mixr[j] + wr * dly_mix) * 0.42f * gain;
+        l = (mixl[j] + wl * dly_mix) * 0.42f * gain * mvol;
+        r = (mixr[j] + wr * dly_mix) * 0.42f * gain * mvol;
         out[2 * j] = (int32_t)(fm_tanhf(l) * 8300000.0f);
         out[2 * j + 1] = (int32_t)(fm_tanhf(r) * 8300000.0f);
     }

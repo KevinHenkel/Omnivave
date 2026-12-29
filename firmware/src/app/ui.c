@@ -35,7 +35,8 @@ enum { K_PADROOT = 100, K_PADMAJ, K_PADMIN, K_PADOTH, K_LEDS, K_STRINGS, K_INST,
        K_VOICESEL, K_VOLSEL, K_NONE };
 static int g_vsel;                          /* the home page's selected voice (0/1) the volume and tone ride */
 static const uint8_t VIEW_KNOB[NVIEWS][4] = {
-    {K_VOICESEL, K_VOLSEL, P_CHORD, P_TONE},          /* the home page: pick a voice, its volume, the chord, the tone */
+    {P_BLEND, P_VOL, P_CHORD, P_TONE},            /* the home page: the voice blend, the volume, the chord,
+                                                     the tone */
     {P_RHYTHM, P_TEMPO, P_RHYVOL, P_ABC},
     {P_REVERB, P_SPACE, P_CREV, P_WIDTH},
     {K_PADROOT, K_PADMAJ, K_PADMIN, K_PADOTH},
@@ -146,14 +147,18 @@ static struct {
     uint32_t btn, keys;
     uint32_t enc_t[NE];
     int8_t pad;                        /* the chord button sounding (or held), -1 none, -2 a chord from MIDI */
+    int8_t pad_last;                   /* the last chord button played: its slab stays marked, off the SEL page */
     uint8_t pad_sel;                   /* the chord button the CHORDS page edits */
     uint8_t npads_down;
     uint8_t root, type;                /* the chord (before transpose) */
     uint8_t armed;                     /* SYNC START waiting for a chord */
     uint8_t dirty;                     /* the project changed since the last save */
+    uint32_t dirty_at;                 /* when it last changed: kept across power once it settles */
     uint8_t saving;                    /* the save popup is up: PRESETS picks the slot, SAVE again saves */
     uint8_t save_ask;                  /* the popup asks first: the slot holds its own pattern (OCT+ yes, OCT- no) */
     uint8_t patch_ask;                 /* REC over a patch already in use asks first: REC again confirms */
+    uint8_t discard_ask;               /* turning PRESETS over edited chords asks first (OCT+ yes, OCT- no) */
+    int pre_pending;                   /* the PRESETS step the discard question is waiting on */
     uint8_t save_slot;                 /* the slot the popup shows (1..98 inside; screen and reader
                                         * call it by its user number, the same) */
     uint8_t prog;                      /* the chord progression browsed (0 = the factory default one) */
@@ -224,7 +229,7 @@ static int str_len_(const char *s)
     return n;
 }
 
-static void mark_dirty(void) { ui.dirty = 1; }
+static void mark_dirty(void) { ui.dirty = 1; ui.dirty_at = plat_ms(); }
 
 static uint32_t kb_held[4];                    /* MIDI in channel 2: the notes held (128) */
 static int kb_any(void) { return (kb_held[0] | kb_held[1] | kb_held[2] | kb_held[3]) != 0; }
@@ -312,6 +317,12 @@ static void knob_text(int k, char *b)
     }
     if (k == K_VOLSEL) {
         om_param_text(g_vsel ? P_VOICE2 : P_VOICE1, v, b);
+        return;
+    }
+    if (k == P_BLEND) {                            /* the blend's box shows which voices dominate (>60 %) */
+        const char *s = v < 40 ? "1" : v > 60 ? "2" : "1+2";
+        while ((*b++ = *s++))
+            ;
         return;
     }
     if (k < P_NPARAMS) {
@@ -503,6 +514,7 @@ static void pad_down(int p)
     }
     ui.npads_down++;
     ui.pad = (int8_t)p;
+    ui.pad_last = (int8_t)p;
     ui.root = proj.pad_root[p];
     ui.type = (uint8_t)type;
     sound_chord();
@@ -530,6 +542,23 @@ static void set_view(int v)
 {
     ui.view = (uint8_t)v;
     ui.touched = -1;
+    if (v == V_PADS) {                            /* the chord on screen becomes the pad being edited: the
+                                                     button holding its root and type, else the first button
+                                                     with its root; else the selection stands as it was */
+        int p, found = -1, root = -1;
+        for (p = 0; p < NPADS; p++) {
+            if (proj.pad_root[p] == ui.root && proj.pad_type[p] == ui.type) {
+                found = p;
+                break;
+            }
+            if (root < 0 && proj.pad_root[p] == ui.root)
+                root = p;
+        }
+        if (found < 0)
+            found = root;
+        if (found >= 0)
+            ui.pad_sel = (uint8_t)found;
+    }
 }
 
 static void save_slot_now(void)                 /* the popup's slot, saved: its chords, and the project too */
@@ -572,6 +601,10 @@ static void button(int b)
     }
     if (ui.patch_ask && b != B_REC) {
         ui.patch_ask = 0;                       /* any other button: the question steps away, then its own act */
+    }
+    if (ui.discard_ask && b != B_OCTDN && b != B_OCTUP) {
+        ui.discard_ask = 0;                     /* any other button: the question steps away */
+        ui.pre_pending = 0;
     }
     switch (b) {
     case B_HOME: set_view(V_PLAY); break;
@@ -625,6 +658,26 @@ static void button(int b)
         mark_dirty();
         break;
     case B_OCTDN: case B_OCTUP:
+        if (ui.discard_ask) {                    /* the discard question's no / yes */
+            if (b == B_OCTUP) {                  /* yes: drop the edits, then browse to the pattern */
+                int v = (int)ui.prog + ui.pre_pending;
+                ui.prog = (uint8_t)(v < 0 ? 0 : v >= NPROGS ? NPROGS - 1 : v);
+                proj.prog = ui.prog;
+                prog_recall((int)ui.prog);       /* the stored pattern replaces the edits */
+                if (ui.pad >= 0 && ui.pad == (int8_t)ui.pad_sel) {
+                    ui.root = proj.pad_root[ui.pad_sel];
+                    ui.type = proj.pad_type[ui.pad_sel];
+                    om_chord(ui.root, ui.type);
+                }
+                mark_dirty();
+                say("DISCARDED", "EDITS");
+            } else {
+                say("EDITS", "KEPT");
+            }
+            ui.discard_ask = 0;
+            ui.pre_pending = 0;
+            break;
+        }
         if (ui.saving) {                         /* the popup's: the OCT keys are not octaves now */
             if (ui.save_ask) {                   /* the overwrite question's no / yes */
                 if (b == B_OCTUP)
@@ -910,17 +963,23 @@ static void input(void)
                                                                       * the chord progression elsewhere */
             if (ui.view == V_RHYTHM) {
                 turn(EN_PRESET, P_RHYTHM, e);
-            } else {
-                int v = (int)ui.prog + (int)e;
-                ui.prog = (uint8_t)(v < 0 ? 0 : v >= NPROGS ? NPROGS - 1 : v);
-                proj.prog = ui.prog;
-                prog_recall((int)ui.prog);       /* the browsed slot's chords become the buttons' */
-                if (ui.pad >= 0 && ui.pad == (int8_t)ui.pad_sel) {     /* the button edited is the one sounding */
-                    ui.root = proj.pad_root[ui.pad_sel];
-                    ui.type = proj.pad_type[ui.pad_sel];
-                    om_chord(ui.root, ui.type);
+            } else if (!ui.discard_ask) {
+                if (prog_changed((int)ui.prog)) {      /* the pattern was edited: ask before browsing away */
+                    ui.discard_ask = 1;
+                    ui.pre_pending = (int)e;
+                    say("DISCARD EDITS", "OCT plus yes, OCT minus no");
+                } else {
+                    int v = (int)ui.prog + (int)e;
+                    ui.prog = (uint8_t)(v < 0 ? 0 : v >= NPROGS ? NPROGS - 1 : v);
+                    proj.prog = ui.prog;
+                    prog_recall((int)ui.prog);       /* the browsed slot's chords become the buttons' */
+                    if (ui.pad >= 0 && ui.pad == (int8_t)ui.pad_sel) {     /* the button edited is the one sounding */
+                        ui.root = proj.pad_root[ui.pad_sel];
+                        ui.type = proj.pad_type[ui.pad_sel];
+                        om_chord(ui.root, ui.type);
+                    }
+                    mark_dirty();
                 }
-                mark_dirty();
             }
         }
         for (i = 0; i < 4; i++)
@@ -1118,7 +1177,7 @@ static void draw_pads(int32_t y0)
     for (p = 0; p < NPADS; p++) {
         char t[12];
         int32_t x = 14 + p * 18 + ((p >= 3) + (p >= 5) + (p >= 8) + (p >= 10)) * 4;   /* grouped 3-2-3-2-1, as the keys are */
-        int on = ui.pad == p, sel = ui.view == V_PADS && ui.pad_sel == p, hot = on || sel;
+        int on = ui.pad == p, sel = ui.view == V_PADS && ui.pad_sel == p, hot = on || ui.pad_last == p || sel;
         if (sel)
             cv_round(x - 2, y0 - 2, 20, 32, 6, K_CHORD);       /* the key being edited: a teal ring */
         cv_round(x, y0, 16, 28, 3, hot ? K_CHORD : K_KEY_E);   /* the key's lit edge */
@@ -1152,7 +1211,7 @@ static void draw_pads_tall(int32_t y0, int32_t h)
     for (p = 0; p < NPADS; p++) {
         char t[12];
         int32_t x = 4 + (int32_t)(BK[p] * 232 / 16) - 6;   /* the dark key, centred on its seam */
-        int on = ui.pad == p, sel = ui.view == V_PADS && ui.pad_sel == p, hot = on || sel;
+        int on = ui.pad == p, sel = ui.view == V_PADS && ui.pad_sel == p, hot = on || ui.pad_last == p || sel;
         int n, pitch;
         if (sel)
             cv_round(x - 2, y0 - 2, 17, keyH + 2, 5, K_CHORD);       /* the key being edited: a teal ring */
@@ -1243,10 +1302,11 @@ static void draw_main(void)
         h = hash(h, (uint32_t)(om_str_level[s] * 24.0f) | (uint32_t)om_str_note[s] << 8);
     h = hash(hash(h, (uint32_t)ui.pad | ui.pad_sel << 8 | ui.root << 16 | ui.type << 24),
              (uint32_t)proj.par[P_TRANSPOSE] << 8 | (uint32_t)(om_chord_level * 8.0f));
+    h = hash(h, (uint32_t)(uint8_t)ui.pad_last);   /* the last chord played: its slab stays marked */
     for (s = 0; s < NPADS; s++)
         h = hash(h, proj.pad_root[s] | proj.pad_type[s] << 4);
     h = hash(h, (uint32_t)ui.saving | (uint32_t)ui.save_slot << 8 | (uint32_t)ui.save_ask << 15 |
-                   (uint32_t)ui.prog << 16 | (uint32_t)ui.patch_ask << 23);
+                   (uint32_t)ui.prog << 16 | (uint32_t)ui.patch_ask << 23 | (uint32_t)ui.discard_ask << 24);
     if (ui.view == V_RHYTHM)
         h = hash(hash(h, om_playing ? om_step : 255u), (uint32_t)proj.par[P_RHYTHM]);
     h = hash(h, (uint32_t)(ui.popup_knob >= 0 && plat_ms() < ui.popup_until) |
@@ -1341,6 +1401,13 @@ static void draw_main(void)
         }
         text_c(120, 98, &FONT_XS, "PRESS REC AGAIN", K_CHORD);
     }
+    if (ui.discard_ask) {                        /* turning PRESETS over edited chords: OCT- no / OCT+ yes */
+        cv_round(34, 60, 172, 60, 6, K_LINE);
+        cv_round(36, 62, 168, 56, 5, K_PANEL);
+        text_c(120, 70, &FONT_XS, "DISCARD EDITS?", K_DIM);
+        text_c(76, 100, &FONT_XS, "OCT- NO", K_DIM);
+        text_c(168, 100, &FONT_XS, "OCT+ YES", K_CHORD);
+    }
     cv_blit(0, MAIN_Y);
 }
 
@@ -1348,37 +1415,17 @@ static void draw_main(void)
 static void draw_transpose_popup(void)
 {
     char t[8];
-    int32_t v = proj.par[P_TRANSPOSE], i, k = 0;
+    int32_t v = proj.par[P_TRANSPOSE], k = 0;
     if (v > 0)
         t[k++] = '+';
     else if (v < 0)
         t[k++] = '-';
-    itoa_u((uint32_t)(v < 0 ? -v : v), t + k);
-    t[k] = 0;
-    cv_begin(240, 120, K_BG);
-    text_c(120, 4, &FONT_XS, "TRANSPOSE", K_DIM);
-    text_c(120, 22, &FONT_L, t, K_TEXT);                            /* the current value, big */
-    const int32_t cw = 17;                                          /* the scale -6..+6, 0 centred on the screen */
-    for (i = 0; i < 13; i++) {
-        int val = i - 6, m = 0, sel = (val == v);
-        if (val > 0)
-            t[m++] = '+';
-        else if (val < 0)
-            t[m++] = '-';
-        if (val == 0)
-            t[m++] = '0';
-        else {
-            itoa_u((uint32_t)(val < 0 ? -val : val), t + m);
-            while (t[m])
-                m++;
-        }
-        t[m] = 0;
-        int32_t cx = 120 + (i - 6) * cw;
-        if (sel)
-            cv_round(cx - 8, 66, 17, 22, 4, K_CHORD);
-        text_c(cx, 70, &FONT_XS, t, sel ? K_WHITE : K_DIM);
-    }
-    cv_blit(0, 60);
+    itoa_u((uint32_t)(v < 0 ? -v : v), t + k);   /* itoa_u ends the string: "+3", "-2", "0" */
+    const int32_t w = text_w(&FONT_L, t) + 28, h = 52;              /* the one large number, centred */
+    const int32_t x0 = (240 - w) / 2, y0 = (240 - h) / 2;
+    cv_begin(w, h, K_BG);
+    text_c(w / 2, (h - 32) / 2, &FONT_L, t, K_TEXT);
+    cv_blit(x0, y0);
 }
 
 static void draw_knobs(void)
@@ -1971,6 +2018,7 @@ void ui_init(void)
     kth = THEMES[0];                            /* the default theme, before any kth.bg is read */
     memset(&ui, 0, sizeof ui);
     ui.pad = -1;
+    ui.pad_last = -1;
     ui.touched = -1;
     ui.prog = proj.prog;                         /* the progression browsed, as saved in the project */
     ui.save_slot = 1;                            /* (the save popup always sets it when it opens) */
@@ -1997,6 +2045,10 @@ void ui_frame(void)
         }
     }
     input();
+    if (ui.dirty && plat_ms() - ui.dirty_at >= 1000u) {  /* settings settle: kept across power */
+        if (project_save() == 0)
+            ui.dirty = 0;
+    }
     draw_header();
     draw_main();
     draw_knobs();
