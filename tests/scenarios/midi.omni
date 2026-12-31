@@ -1,4 +1,4 @@
-# MIDI in: channel 2 chords, channel 1 plucks, clock in drives the rhythm, clock out when it leads
+# MIDI in: channel 2 chords, channel 1 plucks (its centred black keys press the buttons), clock in drives the rhythm, clock out when it leads
 wait 100
 # a C7 held on a keyboard (C E G Bb): C7, the OM's way (no fifth)
 midi 91 30 64
@@ -32,6 +32,15 @@ expect chord_level 0
 midi 90 3C 64
 wait 20
 expect strlevel4 >50
+# channel 1's black keys press the chord buttons: F#3 is the first (F#3..F#5, left to right)
+midi 90 36 64
+wait 20
+expect pad 0
+expect chord_level >50
+midi 80 36 00
+wait 400
+expect pad -1
+expect chord_level 0
 # clock in: start, then ticks drive the steps (6 a step)
 midi FA 00 00
 wait 5

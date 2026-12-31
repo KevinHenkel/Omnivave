@@ -80,7 +80,7 @@ typedef struct {
 } theme_t;
 static const theme_t THEMES[] = {
     {"Cool", RGB(33, 42, 49), RGB(46, 57, 68), RGB(116, 141, 146), RGB(148, 162, 166), RGB(211, 217, 212),
-     RGB(255, 255, 255), RGB(116, 141, 146), RGB(46, 62, 66), RGB(18, 78, 102), RGB(10, 42, 54),
+     RGB(255, 255, 255), RGB(116, 141, 146), RGB(46, 62, 66), RGB(16, 77, 99), RGB(10, 42, 54),
      RGB(211, 217, 212), RGB(64, 74, 72), RGB(16, 48, 60), RGB(58, 84, 96), RGB(211, 217, 212)},
     {"Modern", RGB(18, 19, 26), RGB(30, 31, 40), RGB(58, 60, 75), RGB(113, 112, 119), RGB(226, 228, 236),
      RGB(255, 255, 255), RGB(140, 138, 148), RGB(52, 50, 58), RGB(20, 92, 227), RGB(8, 36, 90),
@@ -848,12 +848,19 @@ static void kf_ghost(int n)
     om_strum(b2);
 }
 
-/* MIDI in (USB and the TRS jack): channel 1 notes pluck the nearest string, channel 2 notes pick the
- * chord, channel 3 notes are the FM-1's keys, clock and start / stop drive the rhythm */
+/* channel 1's black keys: F#3 through F#5, the FM-1's own keyboard's range, left to right, one per
+ * chord button -- a note on presses the button, its off lets go; the white keys and the black keys
+ * outside the range still pluck */
+static const uint8_t KB_MIDI[NPADS] = {54, 56, 58, 61, 63, 66, 68, 70, 73, 75, 78};
+static uint32_t kb1_keys;                       /* channel 1's black-key buttons held down */
+
+/* MIDI in (USB and the TRS jack): channel 1 notes pluck the nearest string (its centred black keys
+ * press the chord buttons), channel 2 notes pick the chord, channel 3 notes are the FM-1's keys,
+ * clock and start / stop drive the rhythm */
 static void midi_in(void)
 {
     uint32_t pkt;
-    int chords = 0;
+    int chords = 0, i;
     while (plat_midi_in(&pkt)) {
         uint32_t st = (pkt >> 8) & 0xFFu, n = (pkt >> 16) & 0x7Fu, v = pkt >> 24;
         if (st == 0x92u || st == 0x82u) {
@@ -864,28 +871,48 @@ static void midi_in(void)
             om_clock(st == 0xF8u ? OM_CLK_TICK : st == 0xFAu ? OM_CLK_START : st == 0xFBu ? OM_CLK_CONTINUE : OM_CLK_STOP);
             if (st == 0xFAu)
                 ui.armed = 0;
-        } else if (st == 0x90u && v) {
-            int s, best = 0, bd = 999;
-            for (s = 0; s < OM_NSTR; s++) {
-                int d = om_str_note[s] - (int)n;
-                d = d < 0 ? -d : d;
-                if (d < bd) {
-                    bd = d;
-                    best = s;
+        } else if (st == 0x90u || st == 0x80u) {  /* channel 1: its centred black keys are the chord
+                                                  * buttons -- a note on presses, its off lets go; the
+                                                  * white keys and the black keys outside the range
+                                                  * pluck the nearest string */
+            int on = st == 0x90u && v, b = -1;
+            for (i = 0; i < NPADS; i++)
+                if (KB_MIDI[i] == (int)n) {
+                    b = i;
+                    break;
                 }
-            }
-            om_strum_v(best, proj.velocity ? (int)v : 127);
-            if (proj.keyfollow) {                 /* the note that many white keys below sounds with it */
-                int t = white_below((int)n, proj.keyfollow), b2 = 0, d2 = 999;
+            if (b >= 0) {
+                uint32_t m = 1u << b;
+                if (on != !!(kb1_keys & m)) {     /* a second note on, or an off for a key not held */
+                    kb1_keys ^= m;
+                    if (on)
+                        pad_down(b);
+                    else
+                        pad_up(b);
+                }
+            } else if (on) {
+                int s, best = 0, bd = 999;
                 for (s = 0; s < OM_NSTR; s++) {
-                    int d = om_str_note[s] - t;
+                    int d = om_str_note[s] - (int)n;
                     d = d < 0 ? -d : d;
-                    if (d < d2) {
-                        d2 = d;
-                        b2 = s;
+                    if (d < bd) {
+                        bd = d;
+                        best = s;
                     }
                 }
-                om_strum_v(b2, proj.velocity ? (int)v : 127);
+                om_strum_v(best, proj.velocity ? (int)v : 127);
+                if (proj.keyfollow) {             /* the note that many white keys below sounds with it */
+                    int t = white_below((int)n, proj.keyfollow), b2 = 0, d2 = 999;
+                    for (s = 0; s < OM_NSTR; s++) {
+                        int d = om_str_note[s] - t;
+                        d = d < 0 ? -d : d;
+                        if (d < d2) {
+                            d2 = d;
+                            b2 = s;
+                        }
+                    }
+                    om_strum_v(b2, proj.velocity ? (int)v : 127);
+                }
             }
         } else if (st == 0x91u || st == 0x81u) {
             if (st == 0x91u && v)
@@ -1112,7 +1139,8 @@ static void draw_header(void)
             if (x + w <= 136) {
                 cv_round(x, 6, w, 16, 7, K_CHORD);            /* the teal outline */
                 cv_round(x + 1, 7, w - 2, 14, 6, K_BG);       /* the navy inside */
-                cv_text(x + 6, 7, &FONT_XS, t, K_CHORD);
+                cv_text(x + 6, 7, &FONT_XS, t, K_HARP);    /* the name in the theme's grey-blue: the chord
+                                                            * blue was too dark to read on the paper */
                 x += w + 4;
             }
         }
@@ -1181,7 +1209,7 @@ static void draw_pads(int32_t y0)
         if (sel)
             cv_round(x - 2, y0 - 2, 20, 32, 6, K_CHORD);       /* the key being edited: a teal ring */
         cv_round(x, y0, 16, 28, 3, hot ? K_CHORD : K_KEY_E);   /* the key's lit edge */
-        cv_round(x + 1, y0 + 1, 14, 26, 2, on ? K_CHORD : (hot ? K_CHORD_T : K_KEY));
+        cv_round(x + 1, y0 + 1, 14, 26, 2, (on || sel) ? K_CHORD : (hot ? K_CHORD_T : K_KEY));
         chord_name(proj.pad_root[p], 0, t);
         text_c(x + 8, y0 + 1, &FONT_XS, t, on ? K_WHITE : K_KEY_T);
         text_c(x + 8, y0 + 13, &FONT_XS, proj.pad_type[p] ? OM_TYPE_NAME[proj.pad_type[p]] : "", on ? K_WHITE : K_DIM);
@@ -1216,7 +1244,7 @@ static void draw_pads_tall(int32_t y0, int32_t h)
         if (sel)
             cv_round(x - 2, y0 - 2, 17, keyH + 2, 5, K_CHORD);       /* the key being edited: a teal ring */
         cv_round(x, y0, 13, keyH, 2, hot ? K_CHORD : K_KEY_E);       /* the key's lit edge */
-        cv_round(x + 1, y0 + 1, 11, keyH - 2, 1, on ? K_CHORD : (hot ? K_CHORD_T : K_KEY));
+        cv_round(x + 1, y0 + 1, 11, keyH - 2, 1, (on || sel) ? K_CHORD : (hot ? K_CHORD_T : K_KEY));
         chord_name(proj.pad_root[p], proj.pad_type[p], t);
         n = str_len_(t);
         {   /* the name stands up in the key, one letter a line: the bigger face for the short
@@ -1483,12 +1511,14 @@ static void draw_knobs(void)
                 text_c(cx, 22, &FONT_M, t, hot ? K_HARP : K_TEXT);
         }
         bw = hi > lo ? (int32_t)(44 * (v - lo) / (hi - lo)) : 0;
-        cv_round(cx - 22, 50, 44, 6, 3, K_LINE);
-        if (lo < 0) {                                /* centred values: a bar from the middle */
+        cv_round(cx - 22, 50, 44, 6, 3, K_LINE);        /* the track */
+        if (lo < 0) {                                /* centred values: a bar from the middle; the fill
+                                                      * stands in the theme's chord blue at rest and while
+                                                      * turning (the harp colour matched the track in Cool) */
             int32_t m = cx - 22 + 44 * (0 - lo) / (hi - lo), e = cx - 22 + bw;
-            cv_round(e < m ? e : m, 50, (e < m ? m - e : e - m) + 6, 6, 3, hot ? K_HARP : K_CHORD);
+            cv_round(e < m ? e : m, 50, (e < m ? m - e : e - m) + 6, 6, 3, K_CHORD);
         } else if (bw) {
-            cv_round(cx - 22, 50, bw < 6 ? 6 : bw, 6, 3, hot ? K_HARP : K_CHORD);
+            cv_round(cx - 22, 50, bw < 6 ? 6 : bw, 6, 3, K_CHORD);
         }
     }
     cv_blit(0, KNB_Y);

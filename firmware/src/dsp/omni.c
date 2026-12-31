@@ -100,7 +100,7 @@ const int8_t OM_TYPE_TONES[CH_NTYPES][OM_NCHORD] = {
 static const om_param_t PARAMS[P_NPARAMS] = {
     {"Voice 1", 0, 100, 80}, {"Voice 2", 0, 100, 80}, {"Sustain", 0, 100, 50}, {"Chord", 0, 100, 0},
     {"Rhythm", 0, OM_NRHYTHM - 1, 0}, {"Tempo", 60, 240, 116}, {"Drums", 0, 100, 70}, {"Auto bass", 0, 1, 1},
-    {"Mix", 0, 100, 0}, {"Time", 0, 100, 55}, {"Tune", -50, 50, 0}, {"Repeats", 0, 100, 25},
+    {"Mix", 0, 100, 0}, {"Time", 0, 100, 35}, {"Tune", -50, 50, 0}, {"Repeats", 0, 100, 35},
     {"Transpose", -6, 6, 0}, {"Octave", -1, 1, 0}, {"Width", 0, 100, 0}, {"MIDI out", 0, 1, 1},
     {"Shape", 0, 2, 0}, {"Rate", 0, 100, 50}, {"Tremolo", 0, 100, 0}, {"Vibrato", 0, 100, 0},
     {"Attack", 0, 150, 0}, {"Reverse", 0, 100, 0}, {"Tone", -50, 50, 0},
@@ -743,7 +743,7 @@ static void drain(void)
 
 /* ------------------------------------------------------------- render --- */
 #define BLK 256
-static float mixl[BLK], mixr[BLK], send[BLK];
+static float mixl[BLK], mixr[BLK], send[BLK], dml[BLK], dmr[BLK];   /* dml/dmr: the drums, past the tremolo */
 
 /* ---- the LFO (the LFO page): free-running, one value per sample in -1..1. Tremolo wobbles the level
  * before the delay (render_chunk); vibrato wobbles the strings' pitch (render_strings). */
@@ -1022,8 +1022,8 @@ static void render_drums(uint32_t n)
                 break;
             }
             o = (float)w[d->pos++] * g;
-            mixl[j] += o;
-            mixr[j] += o;
+            dml[j] += o;                /* the LFO stays off the drums: their own buffers, added after it */
+            dmr[j] += o;
         }
     }
 }
@@ -1032,7 +1032,7 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
 {
     uint32_t j;
     for (j = 0; j < n; j++)
-        mixl[j] = mixr[j] = send[j] = 0.0f;
+        mixl[j] = mixr[j] = send[j] = dml[j] = dmr[j] = 0.0f;
     lfo_run(n);
     render_strings(n);
     render_chord(n);
@@ -1041,12 +1041,13 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
         float wl, wr, l, r, trem = 1.0f - trem_depth * lfo_buf[j];   /* bipolar: at full depth the
                                                                       * level swings 0..2, the trough inverting --
                                                                       * true amplitude modulation */
-        mixl[j] *= trem;                 /* tremolo before the delay: the echoes wobble with it */
+        mixl[j] *= trem;                 /* tremolo before the delay: the echoes wobble with it; the drums
+                                          * skip it: their buffers are added after, unmodulated */
         mixr[j] *= trem;
         send[j] *= trem;
         delay(send[j], &wl, &wr);
-        l = (mixl[j] + wl * dly_mix) * 0.42f * gain * mvol;
-        r = (mixr[j] + wr * dly_mix) * 0.42f * gain * mvol;
+        l = (mixl[j] + dml[j] + wl * dly_mix) * 0.42f * gain * mvol;
+        r = (mixr[j] + dmr[j] + wr * dly_mix) * 0.42f * gain * mvol;
         out[2 * j] = (int32_t)(fm_tanhf(l) * 8300000.0f);
         out[2 * j + 1] = (int32_t)(fm_tanhf(r) * 8300000.0f);
     }

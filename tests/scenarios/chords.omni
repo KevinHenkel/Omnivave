@@ -140,4 +140,4 @@ reboot
 wait 100
 expect strings 1
 # Repeats comes back at its default
-expect par11 25
+expect par11 35
