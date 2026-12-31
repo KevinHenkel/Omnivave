@@ -100,6 +100,13 @@ python3 tools/fm1_install.py build/omni.fwsc     # install it over USB
 (`tests/scenarios/*.omni`), with audio and screenshots coming out. `web/emu/build.sh` builds the
 same code for the browser.
 
+## AI assistance
+
+Omnivave's firmware, browser emulator, and web tools are built with AI
+pair-programming — the Qwen4 model, working as the Strata coding agent. Kevin
+Henkel designs, directs, and tests the work; the AI writes and refactors the
+code under that direction, and every change is tested and released by Kevin.
+
 ## Credits
 
 Omnivave is by Kevin Henkel — <https://github.com/KevinHenkel/Omnivave>. It is built off of the FoMni firmware by Charles Vestal
