@@ -86,6 +86,17 @@ int main(void)
         }
         check("every chord: strings F#2..F8, chord F#3..F4, bass C2..B2", ok);
     }
+    {   /* the scales run clean up the plate: a swipe up the white keys plays the whole scale,
+          note by note, climbing octave after octave */
+        int i, asc = 1;
+        om_voicing(0, CH_SC2, 0, 0, h, c, &bass);       /* C major over C */
+        for (i = 1; i < OM_NSTR; i++)
+            asc &= h[i] > h[i - 1];
+        check("the scale runs up the plate, note by note", asc);
+        check("C major scale: C4 D4 E4 F4 G4 A4 B4 C5 ... C6 D6",
+              h[0] == 60 && h[1] == 62 && h[2] == 64 && h[3] == 65 && h[4] == 67 && h[5] == 69 && h[6] == 71 &&
+              h[7] == 72 && h[14] == 84 && h[15] == 86);
+    }
 
     om_init();
     om_chord(0, CH_MAJ);
@@ -227,6 +238,16 @@ int main(void)
         om_chord(7, CH_MAJ);
         run(1);
         check("Follow: a string that has ended stays quiet on a chord change", str_on == -1 && om_str_level[3] == 0.0f);
+    }
+    {   /* the patterns sound together: the chord register takes all their notes at once */
+        om_init();
+        ch_on = 0;
+        ch_off = 0;
+        om_chord(0, CH_SEQ2);                /* C F Eb G F Bb G: seven notes at once */
+        om_gate(1);
+        run(1);
+        om_gate(0);
+        check("the pattern sounds all its notes at once", ch_on == 7);
     }
     check("MIDI out sent notes", midi_n > 100);
     om_set(P_MIDI, 0);

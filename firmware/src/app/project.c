@@ -56,8 +56,8 @@ static int project_valid(void)
     if (proj.theme > 11u)                  /* (a project from before the theme knob has the aftertouch
                                             * byte here: 0 or 1, both good themes) */
         proj.theme = 0;
-    if (proj.keyfollow > 4u || proj.keyfollow == 1u)   /* (the 1-below step is gone: a project that had
-                                                        * it, or a corrupt one, stands off) */
+    if (proj.keyfollow > 4u || proj.keyfollow == 1u)   /* (the steps are off, an octave below, an octave
+                                                        * above, the white key below: a corrupt one stands off) */
         proj.keyfollow = 0;
     if (proj.patch < 1u || proj.patch > NPATCHES)  /* (a project from before the patch knob has 0 here:
                                                     * patch 1) */

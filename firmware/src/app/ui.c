@@ -46,11 +46,12 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_ATTACK, P_SUSTAIN, P_REVERSE, K_NONE},           /* the envelope page: attack, the harp sustain, reverse */
 };
 /* the three type knobs of the Chords page each walk one family of chord types: Maj (major and
- * dominant), Min (minor), Other (dim, aug, sus). The entries are type indices; the knob turns the
- * chord through its family's list, the popup shows the whole list */
+ * dominant), Min (minor), Other (dim, aug, sus, and the patterns: the seq experiments and the sc
+ * scales). The entries are type indices; the knob turns the chord through its family's list, the
+ * popup shows the whole list */
 static const uint8_t CAT_MAJ[] = {0, 29, 10, 30, 3, 31, 39, 40, 44, 19, 12, 8, 2, 14, 15, 18, 42, 20, 21, 45, 22, 27, 23, 41};
 static const uint8_t CAT_MIN[] = {1, 33, 11, 34, 35, 43, 4, 16, 36, 37, 28, 38, 25, 26};
-static const uint8_t CAT_OTH[] = {6, 5, 17, 7, 9, 13, 24, 46, 47, 48, 49, 50};
+static const uint8_t CAT_OTH[] = {6, 5, 17, 7, 9, 13, 24, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55};
 static const uint8_t *const CATS[3] = {CAT_MAJ, CAT_MIN, CAT_OTH};
 static const int CAT_LEN[3] = {(int)sizeof CAT_MAJ, (int)sizeof CAT_MIN, (int)sizeof CAT_OTH};
 static int cat_of(int k) { return k == K_PADMAJ ? 0 : k == K_PADMIN ? 1 : k == K_PADOTH ? 2 : -1; }
@@ -361,8 +362,8 @@ static void knob_text(int k, char *b)
         const char *n = v ? "On" : "Off";
         while ((*b++ = *n++))
             ;
-    } else if (k == K_KF) {                      /* follow: off, or steps shown 1, 2, 3, each sounding one white key more below than its number
-                                                  (the 1-below step is gone) */
+    } else if (k == K_KF) {                      /* follow: off, then 1 (an octave below), 2 (an octave
+                                                  above), 3 (the white key below) */
         if (v)
             itoa_u((uint32_t)(v - 1), b);
         else {
@@ -418,7 +419,7 @@ static void knob_set(int k, int v)
         if (project_save() != 0)                 /* and is kept across power: saved right away */
             warn("NOT SAVED", "FLASH ERROR");
     } else if (k == K_KF) {
-        if (v == 1)                              /* the 1-below step is gone: up from Off lands on 2,
+        if (v == 1)                              /* the note-itself step is gone: up from Off lands on 2,
                                                   * down from 2 lands on Off */
             v = knob_get(k) < 1 ? 2 : 0;
         proj.keyfollow = (uint8_t)v;
@@ -743,6 +744,8 @@ static int kb_chord(int *root, int *type)
         if (!(pcs >> r & 1u))
             continue;
         for (t = 0; t < CH_NTYPES; t++) {
+            if (t >= CH_SEQ1)                      /* the patterns are not chords to detect */
+                continue;
             uint32_t tones = 0, k;
             int score, hit = 0, extra = 0, miss;
             for (k = 0; k < OM_TYPE_NTONES[t]; k++)
@@ -829,14 +832,25 @@ static int white_below(int n, int k)
     return m;
 }
 
-/* key follow: with it on, the string nearest the note that many white keys below n sounds too. The
- * built-in keys and the channel 3 keys strum with it (channel 1's MIDI notes do their own, with velocity) */
+/* the note the ghost finger presses for the step on: 1 an octave below, 2 an octave above,
+ * 3 the white key below (clamped to the keyboard's ends) */
+static int kf_target(int n)
+{
+    if (proj.keyfollow == 2)
+        return n - 12 < 0 ? 0 : n - 12;
+    if (proj.keyfollow == 3)
+        return n + 12 > 127 ? 127 : n + 12;
+    return white_below(n, 1);
+}
+
+/* key follow: with it on, the step's note sounds with the played one. The built-in keys and the
+ * channel 3 keys strum with it (channel 1's MIDI notes do their own, with velocity) */
 static void kf_ghost(int n)
 {
     int t, s, b2 = 0, d2 = 999;
     if (!proj.keyfollow)
         return;
-    t = white_below(n, proj.keyfollow);
+    t = kf_target(n);
     for (s = 0; s < OM_NSTR; s++) {
         int d = om_str_note[s] - t;
         d = d < 0 ? -d : d;
@@ -901,8 +915,8 @@ static void midi_in(void)
                     }
                 }
                 om_strum_v(best, proj.velocity ? (int)v : 127);
-                if (proj.keyfollow) {             /* the note that many white keys below sounds with it */
-                    int t = white_below((int)n, proj.keyfollow), b2 = 0, d2 = 999;
+                if (proj.keyfollow) {             /* the step's note sounds with it */
+                    int t = kf_target((int)n), b2 = 0, d2 = 999;
                     for (s = 0; s < OM_NSTR; s++) {
                         int d = om_str_note[s] - t;
                         d = d < 0 ? -d : d;
@@ -1584,7 +1598,8 @@ static const char *const TYPE_SAID[CH_NTYPES] = {"major",     "minor",       "7"
                                                  "major 7 flat 5", "major 7 sharp 5",
                                                   "13 flat 9", "9 13", "minor 6 9",
                                                   "major 7 sharp 11", "7 flat 13", "7 suspended flat 9",
-                                                   "seq 1", "seq 2", "seq 3", "seq 4"};
+                                                   "seq 1", "seq 2", "seq 3", "seq 4",
+                                                    "sc 1", "sc 2", "sc 3", "sc 4", "sc 5"};
 
 static void sp_cat(const char *s)
 {

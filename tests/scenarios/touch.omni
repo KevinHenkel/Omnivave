@@ -1,6 +1,6 @@
 # the touch knobs and key follow: Follow is on the Setup page (knob 3, swapped with Lights), Velocity
-# and Theme on Setup 2. Follow shows steps 1, 2, 3 but each sounds one white key more below (the
-# 1-below step is gone). Key follow makes a note sound the note below it too -- on the built-in keys
+# and Theme on Setup 2. Follow shows Off, then 1 (an octave below), 2 (an octave above), 3 (the white
+# key below). Key follow makes a note sound a neighbour too -- on the built-in keys
 # and the MIDI keyboard's channel 1. The reader says the page and each knob.
 wait 200
 listen
@@ -8,7 +8,7 @@ listen
 tap GLO
 wait 250
 said Setup page: Tune 0
-# Follow's steps up: Off skips the 1-below step and lands on the step shown 1 (2 white keys below)
+# Follow's steps up: Off skips the note itself, then 1 (an octave below), 2 (an octave above), 3 (the white key below)
 spin K3 1
 wait 300
 said Follow 1
@@ -18,7 +18,7 @@ said Follow 2
 spin K3 1
 wait 300
 said Follow 3
-# and back down: 3, 2, 1, then Off (the 1-below step is gone going down too)
+# and back down: 2, 1, then Off
 spin K3 -1
 wait 300
 said Follow 2
@@ -28,10 +28,10 @@ said Follow 1
 spin K3 -1
 wait 300
 said Follow Off
-# engage the step shown 1 (2 white keys below) for the function tests
-spin K3 2
+# engage the step shown 3 (the white key below) for the function tests
+spin K3 4
 wait 300
-said Follow 1
+said Follow 3
 # key follow on the built-in keyboard: the white key's note and the note below it, both plucked
 expect midi_out 0
 strum 5 5

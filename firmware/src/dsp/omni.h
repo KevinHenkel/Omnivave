@@ -20,11 +20,13 @@
 
 #define OM_SR 44100.0f
 #define OM_NSTR 16                     /* harp strings: the white keys */
-#define OM_NCHORD 5                    /* the chord register's voices: the longest chords have five */
+#define OM_NCHORD 12                   /* the chord register's voices: the widest pattern has twelve */
 
 /* chord types: hard rule, four notes at most; a seventh drops its fifth, an eleventh its ninth, a
  * thirteenth its ninth and eleventh. The triangle is a one-byte placeholder the font maps to a real
- * glyph; the spoken word lives in TYPE_SAID. */
+ * glyph; the spoken word lives in TYPE_SAID. The seq and sc types are patterns: their notes sound
+ * together as a voicing, so they count as that many chord voices and carry their notes up to
+ * OM_PAT_MAX wide. */
 enum {
     CH_MAJ, CH_MIN, CH_7, CH_MAJ7, CH_M7, CH_DIM, CH_AUG, CH_SUS4, CH_ADD9,
     CH_SUS2, CH_6, CH_M6, CH_69, CH_7S4, CH_7B5, CH_7S5, CH_M7B5, CH_DIM7,
@@ -33,13 +35,15 @@ enum {
     CH_MAJ7B5, CH_MAJ7S5B,
     CH_13B9, CH_913, CH_M69, CH_MAJ7S11, CH_7B13, CH_7S4B9,
     CH_SEQ1, CH_SEQ2, CH_SEQ3, CH_SEQ4,          /* the experiments, in the Other family */
+    CH_SC1, CH_SC2, CH_SC3, CH_SC4, CH_SC5,      /* the scales: minor, major, pentatonic, chromatic, blues */
     CH_NTYPES
 };
+#define OM_PAT_MAX 12                   /* the widest pattern: the chromatic scale's twelve notes */
 extern const char *const OM_TYPE_NAME[CH_NTYPES];      /* "", "m", "7", "M7", "m7", "dim", "aug", "sus4", "add9", ... */
 extern const char *const OM_NOTE_NAME[12];             /* "C", "C#"... */
-extern const uint8_t OM_TYPE_NTONES[CH_NTYPES];        /* each type's note count, 3..4 */
-extern const int8_t OM_TYPE_TONES[CH_NTYPES][OM_NCHORD];  /* the tones over the root (semitones); past
-                                                           * NTONES the entries are unused */
+extern const uint8_t OM_TYPE_NTONES[CH_NTYPES];        /* each type's chord voices: 3..4, or a pattern's note count */
+extern const int8_t OM_TYPE_TONES[CH_NTYPES][OM_PAT_MAX];  /* the tones over the root (semitones); past
+                                                            * NTONES the entries are unused */
 
 /* parameters: value ranges in om_param_info() */
 enum {

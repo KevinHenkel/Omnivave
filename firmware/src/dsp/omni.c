@@ -66,14 +66,20 @@ const char *const OM_TYPE_NAME[CH_NTYPES] = {"",
                                                "seq1",
                                                "seq2",
                                                "seq3",
-                                               "seq4"};
+                                               "seq4",
+                                                "sc1",
+                                                "sc2",
+                                                "sc3",
+                                                "sc4",
+                                                "sc5"};
 const char *const OM_NOTE_NAME[12] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
 /* the tones (semitones over the root); the third tone of a 7th is the 7th, as on the OM. An 11th drops
  * its 9th, a 13th its 9th and 11th; a dim7's last tone (the root again) is left out, the register
  * holding it once. Unused slots are 0 and never played (OM_TYPE_NTONES). */
 const uint8_t OM_TYPE_NTONES[CH_NTYPES] = {3, 3, 3, 3, 4, 3, 3, 3, 4, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
-                                           4, 4, 4, 4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4};
-const int8_t OM_TYPE_TONES[CH_NTYPES][OM_NCHORD] = {
+                                           4, 4, 4, 4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+                                           4, 7, 4, 4, 7, 7, 5, 12, 6};     /* the patterns: seq1..4, sc1..sc5, sounding together */
+const int8_t OM_TYPE_TONES[CH_NTYPES][OM_PAT_MAX] = {
     {0, 4, 7, 0, 0},          {0, 3, 7, 0, 0},          {0, 4, 10, 0, 0},         {0, 4, 11, 0, 0},
     {0, 3, 7, 10, 0},         {0, 3, 6, 0, 0},          {0, 4, 8, 0, 0},          {0, 5, 7, 0, 0},
     {0, 4, 7, 14, 0},         {0, 2, 7, 0, 0},          {0, 4, 7, 9, 0},          {0, 3, 7, 9, 0},
@@ -92,9 +98,14 @@ const int8_t OM_TYPE_TONES[CH_NTYPES][OM_NCHORD] = {
     {0, 4, 10, 8, 0},         /* 7b13 */
     {0, 5, 10, 1, 0},         /* 7sus b9 */
     {2, 3, 7, 8, 0},          /* seq 1: D Eb G Ab over C */
-    {0, 2, 3, 2, 0},          /* seq 2: C D Eb D */
+    {0, 5, 3, 7, 5, 10, 7},   /* seq 2: C F Eb G F Bb G */
     {11, 0, 4, 5, 0},         /* seq 3: B C E F */
-    {0, 1, -5, -4, 0}};       /* seq 4: C C# G Ab (G, Ab an octave down) */
+    {0, 1, -5, -4, 0},        /* seq 4: C C# G Ab (G, Ab an octave down) */
+    {0, 2, 3, 5, 7, 8, 10},   /* sc 1: natural minor over C */
+    {0, 2, 4, 5, 7, 9, 11},   /* sc 2: major over C */
+    {0, 3, 5, 7, 10},         /* sc 3: minor pentatonic over C */
+    {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11},  /* sc 4: chromatic */
+    {0, 3, 5, 6, 7, 10}};     /* sc 5: blues over C */
 
 
 static const om_param_t PARAMS[P_NPARAMS] = {
@@ -193,14 +204,25 @@ static int fold(int pc, int lo) { return lo + (((pc - lo) % 12) + 12) % 12; }
 void om_voicing(int root, int type, int transpose, int octave, uint8_t harp[OM_NSTR], uint8_t chord[OM_NCHORD],
                 uint8_t *bass)
 {
-    const int8_t *t = OM_TYPE_TONES[(unsigned)type < CH_NTYPES ? type : 0];
-    int nt = OM_TYPE_NTONES[(unsigned)type < CH_NTYPES ? type : 0], r = root + transpose, k, i;
-    int w = OM_NSTR / nt;                         /* windows of nt tones each: root, 2nd, 3rd tone... */
-    for (k = 0; k < w; k++)
-        for (i = 0; i < nt; i++)
-            harp[k * nt + i] = (uint8_t)fold(r + t[i], 42 + 12 * k + 12 * octave);
-    for (; k * nt < OM_NSTR; k++)                 /* the keys left over (nt 3 and 5): the root on top */
-        harp[k * nt] = (uint8_t)fold(r, 42 + 12 * k + 12 * octave);
+    int ty = (unsigned)type < CH_NTYPES ? type : 0;
+    const int8_t *t = OM_TYPE_TONES[ty];
+    int nt = OM_TYPE_NTONES[ty];
+    int r = root + transpose, k, i;
+    if (ty >= CH_SC1) {                           /* the scales run clean up the plate: the root an octave
+                                                   * above the foot, every string the next note above it,
+                                                   * climbing octave after octave, so a swipe up the white
+                                                   * keys plays the whole scale one note at a time */
+        int lo = fold(r, 54 + 12 * octave);       /* the root, an octave up from the foot of the plate */
+        for (i = 0; i < OM_NSTR; i++)
+            harp[i] = (uint8_t)(lo + t[i % nt] + 12 * (i / nt));
+    } else {
+        int w = OM_NSTR / nt;                     /* windows of nt tones each: root, 2nd, 3rd tone... */
+        for (k = 0; k < w; k++)
+            for (i = 0; i < nt; i++)
+                harp[k * nt + i] = (uint8_t)fold(r + t[i], 42 + 12 * k + 12 * octave);
+        for (i = w * nt; i < OM_NSTR; i++)        /* the keys left over: the root on top */
+            harp[i] = (uint8_t)fold(r, 42 + 12 * w + 12 * octave);
+    }
     for (i = 0; i < OM_NCHORD; i++)
         chord[i] = (uint8_t)(i < nt ? fold(r + t[i], 54) : 0);  /* F#3..F4, the OM's chord register */
     *bass = (uint8_t)fold(r, 36);                 /* C2..B2 */
@@ -971,7 +993,7 @@ static void render_chord(uint32_t n)
 {
     int i;
     uint32_t j;
-    const float gc = 0.4f * cvol * 0.7071f, gb = cvol * 0.7071f;
+    const float gc = 0.4f * cvol * 0.7071f * (4.0f / fm_maxf((float)ntones(), 4.0f)), gb = cvol * 0.7071f;
     float lvl = 0.0f;
     for (i = 0; i < OM_NCHORD; i++) {
         cv_t *v = &chv[i];

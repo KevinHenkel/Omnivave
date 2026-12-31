@@ -141,3 +141,39 @@ wait 100
 expect strings 1
 # Repeats comes back at its default
 expect par11 35
+# the patterns: Other now holds seq1..seq4 and sc1..sc5; from a chord outside the family the knob
+# enters at the first and wraps past the ends, and the sequence steps while the transport runs
+listen
+tap SEL
+tapkey b0
+spin K4 1
+wait 300
+expect padtype0 6
+said Other augmented
+spin K4 9
+wait 300
+expect padtype0 48
+said Other seq 2
+spin K4 7
+wait 300
+expect padtype0 55
+said Other sc 5
+spin K4 1
+wait 300
+expect padtype0 6
+# seq 2 again, and the transport: the pattern sounds with the rhythm
+spin K4 9
+wait 300
+expect padtype0 48
+tap SEQ
+tap PLAY
+wait 100
+key b0 down
+wait 100
+expect playing 1
+expect chord_level >50
+key b0 up
+wait 100
+tap PLAY
+wait 100
+expect playing 0
