@@ -102,8 +102,8 @@ expect padtype10 15
 spin K2 -28
 expect padtype10 12
 shot chords.png
-# it saves itself after a quiet second: a restart brings the edits back
-wait 2000
+# it saves itself after a minute of silence: a restart brings the edits back
+wait 65000
 expect dirty 0
 reboot
 wait 100

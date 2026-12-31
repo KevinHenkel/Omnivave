@@ -230,7 +230,8 @@ static int str_len_(const char *s)
     return n;
 }
 
-static void mark_dirty(void) { ui.dirty = 1; ui.dirty_at = plat_ms(); }
+static uint32_t quiet_since;             /* when the instrument last went quiet: 0 while sound is still ringing */
+static void mark_dirty(void) { ui.dirty = 1; ui.dirty_at = plat_ms(); quiet_since = 0; }
 
 static uint32_t kb_held[4];                    /* MIDI in channel 2: the notes held (128) */
 static int kb_any(void) { return (kb_held[0] | kb_held[1] | kb_held[2] | kb_held[3]) != 0; }
@@ -2102,7 +2103,13 @@ void ui_frame(void)
         }
     }
     input();
-    if (ui.dirty && plat_ms() - ui.dirty_at >= 1000u && audio_quiet()) {  /* settle 1 s, then wait for silence */
+    if (audio_quiet()) {                                 /* nothing is ringing: start (or keep) the silence clock */
+        if (quiet_since == 0)
+            quiet_since = plat_ms();
+    } else {
+        quiet_since = 0;                                 /* sound again: the minute starts over */
+    }
+    if (ui.dirty && quiet_since != 0 && plat_ms() - quiet_since >= 60000u) {  /* a full minute of silence, then save */
         if (project_save() == 0)
             ui.dirty = 0;
     }
