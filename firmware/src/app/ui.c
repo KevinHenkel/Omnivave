@@ -2073,6 +2073,18 @@ void ui_init(void)
     lcd_fill(0, 0, 240, 240, K_BG);
 }
 
+static int audio_quiet(void)   /* the save erases a flash sector IRQs off, which would drop the sound:
+                                * wait until nothing is ringing, so the write lands in silence */
+{
+    int i;
+    if (om_playing)
+        return 0;
+    for (i = 0; i < OM_NSTR; i++)
+        if (om_str_level[i] > 0.0f)
+            return 0;
+    return om_chord_level <= 0.0f && om_bass_level <= 0.0f;
+}
+
 void ui_frame(void)
 {
     if (splash_on) {                           /* the boot splash draws in, letter by letter */
@@ -2090,7 +2102,7 @@ void ui_frame(void)
         }
     }
     input();
-    if (ui.dirty && plat_ms() - ui.dirty_at >= 1000u) {  /* settings settle: kept across power */
+    if (ui.dirty && plat_ms() - ui.dirty_at >= 1000u && audio_quiet()) {  /* settle 1 s, then wait for silence */
         if (project_save() == 0)
             ui.dirty = 0;
     }
