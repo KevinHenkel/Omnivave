@@ -8,11 +8,10 @@ The 16 white keys are the strum plate, run a finger across them and they ring ou
 
 
 - **Try it in your browser** (no FM-1 needed): <https://KevinHenkel.github.io/Omnivave/emu/>
-- **Install it** (Chrome or Edge, with the FM-1 plugged in): <https://KevinHenkel.github.io/Omnivave/install/>
 - **Download the firmware file**: [releases](https://github.com/KevinHenkel/Omnivave/releases)
+- **Install it** Install firmware with M-flasher https://jvitkauskas.github.io/m-apps/flasher/
 
-Install at your own risk, though it's hard to get stuck. The web installer can always put M-VAVE's
-firmware back, and an FM-1 that keeps crashing starts in a safe mode.
+Install at your own risk, I recommend using M-flasher for it's recovery features should anything go wrong.
 
 ## Playing
 
